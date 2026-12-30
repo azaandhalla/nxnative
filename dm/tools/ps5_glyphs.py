@@ -105,14 +105,110 @@ class _Canvas:
         self.dp.rounded_rectangle(box, radius * k, fill=255, corners=corners)
 
     def text(self, label, cx, cy, height, width=None):
-        glyphs = [_FONT[c] for c in label]
-        gap = 0.28 * height
-        total = sum(g[0] * height for g in glyphs) + gap * (len(glyphs) - 1)
-        x = cx - total / 2
-        for adv, strokes in glyphs:
-            for s in strokes:
-                self.line([(x + px * height, cy - height / 2 + py * height) for px, py in s], width)
-            x += adv * height + gap
+        self.run(_text_ops(label, cx, cy, height, width))
+
+    def run(self, ops):
+        for op in ops:
+            if op[0] == 'line':
+                self.line(op[1], op[2])
+            else:
+                self.ring(*op[1:])
+
+
+
+# ---- geometry layer: the symbols as primitives (design units of the 48-pixel cell) and as closed paths
+
+FILL_RULE = 'nonzero'   # fill rule of symbol_paths(): a point is inside when its winding number is not 0
+SYMBOL_LABELS = ('Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'Options', 'Create')
+_ARC_STEPS = 32
+
+
+def _text_ops(label, cx, cy, height, width=None):
+    """Stroke-font text centred on (cx, cy) as ('line', polyline, stroke width or None) ops."""
+    glyphs = [_FONT[c] for c in label]
+    gap = 0.28 * height
+    total = sum(g[0] * height for g in glyphs) + gap * (len(glyphs) - 1)
+    x = cx - total / 2
+    out = []
+    for adv, strokes in glyphs:
+        for st in strokes:
+            out.append(('line', [(x + px * height, cy - height / 2 + py * height) for px, py in st], width))
+        x += adv * height + gap
+    return out
+
+
+def symbol_ops(label: str, stroke: float | None = None) -> list[tuple]:
+    """The symbol of `label` (without its plate) as strokes in 48-cell units (y down): ('line', [(x, y), ...],
+    width) with round caps and joins, and ('ring', cx, cy, r_outer, width). The same ops the renderer draws
+    and symbol_paths turns into contours, with every width spelled out; for a host that builds its own outline.
+    `stroke` (cell units) replaces the default stroke width everywhere; None keeps the style's."""
+    s = STYLE['stroke'] if stroke is None else stroke
+    d_ = s                                        # the width of "default" lines
+    if label == 'Cross':
+        d = 6.2
+        return [('line', [(24 - d, 24 - d), (24 + d, 24 + d)], s * 1.2),
+                ('line', [(24 - d, 24 + d), (24 + d, 24 - d)], s * 1.2)]
+    if label == 'Circle':
+        return [('ring', 24, 24, 7.6, s)]
+    if label == 'Square':
+        h = 6.8
+        return [('line', [(24 - h, 24 - h), (24 + h, 24 - h), (24 + h, 24 + h), (24 - h, 24 + h), (24 - h, 24 - h)], d_)]
+    if label == 'Triangle':
+        w, top, bot = 8.2, 24 - 8.0, 24 + 6.0
+        return [('line', [(24, top), (24 + w, bot), (24 - w, bot), (24, top)], d_)]
+    if label == 'Options':
+        return [('line', [(17, 24 + dy), (31, 24 + dy)], d_) for dy in (-5.0, 0.0, 5.0)]
+    if label == 'Create':
+        return [('line', [(18.5, 23), (24, 17.5), (29.5, 23)], d_),
+                ('line', [(24, 17.5), (24, 28.5)], d_),
+                ('line', [(17.5, 29.5), (17.5, 32), (30.5, 32), (30.5, 29.5)], d_)]
+    if label in ('L3', 'R3'):
+        return _text_ops(label, 24, 24, 11.5, d_)
+    if label in ('L1', 'R1', 'L2', 'R2'):
+        y0, y1 = _shoulder_span(label)[:2]
+        return _text_ops(label, 24, (y0 + y1) / 2 + (1.5 if label.endswith('2') else 0.5), 12, d_)
+    raise KeyError(f'no PS5 symbol {label!r}; known: {SYMBOL_LABELS}')
+
+
+def _circle(cx, cy, r):
+    return [(cx + r * math.cos(2 * math.pi * i / _ARC_STEPS), cy + r * math.sin(2 * math.pi * i / _ARC_STEPS))
+            for i in range(_ARC_STEPS)]
+
+
+def polygon_area(poly):
+    """Signed area of a closed polygon [(x, y), ...] (positive for the winding the shoelace sum calls positive)."""
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1])) / 2
+
+
+def _stroke_contours(pts, width):
+    """A round-capped, round-joined stroke as overlapping closed contours of one winding."""
+    out, r = [], width / 2
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        dx, dy = x1 - x0, y1 - y0
+        n = math.hypot(dx, dy)
+        if n == 0:
+            continue
+        nx, ny = -dy / n * r, dx / n * r
+        out.append([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)])
+    out.extend(_circle(x, y, r) for x, y in pts)
+    return [c if polygon_area(c) > 0 else c[::-1] for c in out]
+
+
+def symbol_paths(label: str, stroke: float | None = None) -> list[list[tuple[float, float]]]:
+    """The symbol of `label` (one of SYMBOL_LABELS) as closed contours in unit coordinates: x and y
+    run 0..1 across the 48-pixel cell, y down. FILL_RULE is 'nonzero': strokes are overlapping
+    contours of one winding, and the hole of the Circle ring is a contour of the opposite winding.
+    `stroke` is the stroke width in 48-cell units (default: the style's), for a host that needs
+    heavier or lighter symbols. Independent of Pillow; pure data, so each call returns fresh lists."""
+    contours = []
+    for op in symbol_ops(label, stroke):
+        if op[0] == 'line':
+            contours.extend(_stroke_contours(op[1], op[2]))
+        else:
+            _, cx, cy, r, w = op
+            contours.append(_circle(cx, cy, r))
+            contours.append(_circle(cx, cy, r - w)[::-1])
+    return [[(x / 48.0, y / 48.0) for x, y in c] for c in contours]
 
 
 def _round_plate(c: _Canvas, cx=24.0, cy=24.0, r=None):
@@ -123,39 +219,21 @@ def _round_plate(c: _Canvas, cx=24.0, cy=24.0, r=None):
 
 def _face(c: _Canvas, label: str):
     _round_plate(c)
-    s = STYLE['stroke']
-    if label == 'Cross':
-        d = 6.2
-        c.line([(24 - d, 24 - d), (24 + d, 24 + d)], s * 1.2)
-        c.line([(24 - d, 24 + d), (24 + d, 24 - d)], s * 1.2)
-    elif label == 'Circle':
-        c.ring(24, 24, 7.6, s)
-    elif label == 'Square':
-        h = 6.8
-        c.line([(24 - h, 24 - h), (24 + h, 24 - h), (24 + h, 24 + h), (24 - h, 24 + h), (24 - h, 24 - h)])
-    elif label == 'Triangle':
-        w, top, bot = 8.2, 24 - 8.0, 24 + 6.0
-        c.line([(24, top), (24 + w, bot), (24 - w, bot), (24, top)])
-    elif label == 'Options':
-        for dy in (-5.0, 0.0, 5.0):
-            c.line([(17, 24 + dy), (31, 24 + dy)])
-    elif label == 'Create':
-        c.line([(18.5, 23), (24, 17.5), (29.5, 23)])
-        c.line([(24, 17.5), (24, 28.5)])
-        c.line([(17.5, 29.5), (17.5, 32), (30.5, 32), (30.5, 29.5)])
-    else:   # L3 / R3 (stick clicks): round plate with the label
-        c.text(label, 24, 24, 11.5)
+    c.run(symbol_ops(label))
+
+
+def _shoulder_span(label: str):
+    if label.endswith('1'):
+        return 8.0, 39.0, STYLE['corner_small']
+    return 6.0, 41.0, STYLE['corner_large']
 
 
 def _shoulder(c: _Canvas, label: str):
     lo, hi = STYLE['plate_lo'], STYLE['plate_hi']
     left = label[0] == 'L'
-    if label.endswith('1'):
-        y0, y1, rad = 8.0, 39.0, STYLE['corner_small']
-    else:
-        y0, y1, rad = 6.0, 41.0, STYLE['corner_large']
+    y0, y1, rad = _shoulder_span(label)
     c.rrect(lo, y0, hi, y1, rad, (left, not left, False, False))
-    c.text(label, 24, (y0 + y1) / 2 + (1.5 if label.endswith('2') else 0.5), 12)
+    c.run(symbol_ops(label))
 
 
 def _stick(c: _Canvas, letter: str):
