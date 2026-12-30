@@ -65,10 +65,6 @@ _GRID = 1.0            # font units per field cell
 _FLATNESS = 0.35       # font units: how far the simplified outline may stray from the contour
 
 
-def _area(poly):
-    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1])) / 2
-
-
 def _seg_dist(px, py, a, b):
     dx, dy = b[0] - a[0], b[1] - a[1]
     n = dx * dx + dy * dy
@@ -212,7 +208,7 @@ def measure(contours):
     (the other contours) and the letters' stroke weight (2 x ink area / perimeter, in font units).
     Returns (plate_index, plate_bbox, letter_bbox or None, weight or None)."""
     flat = [_flatten(c) for c in contours]
-    areas = [_area(p) for p in flat]
+    areas = [ps5_glyphs.polygon_area(p) for p in flat]
     pi = max(range(len(flat)), key=lambda i: abs(areas[i]))
     rest = [i for i in range(len(flat)) if i != pi]
     if not rest:
@@ -242,8 +238,8 @@ def _symbol(label, k, stroke_cells, cx_cell, cy_cell, tx, ty, plate_sign):
     for c in stroke_outline(ops):
         # outer boundaries wind positive, islands (the middle of the Circle) negative: knock the first
         # out against the plate and give the islands the plate's winding
-        positive = (plate_sign < 0) if _area(c) > 0 else (plate_sign > 0)
-        out.append(c if (_area(c) > 0) == positive else c[::-1])
+        positive = (plate_sign < 0) if ps5_glyphs.polygon_area(c) > 0 else (plate_sign > 0)
+        out.append(c if (ps5_glyphs.polygon_area(c) > 0) == positive else c[::-1])
     return out
 
 
@@ -273,7 +269,7 @@ def _plan_flat(cp, label, contours, weight_fallback):
     pi, (px0, py0, px1, py1), lbox, weight = measure(contours)
     if lbox is None:
         return None
-    plate_sign = 1 if _area(_flatten(contours[pi])) > 0 else -1
+    plate_sign = 1 if ps5_glyphs.polygon_area(_flatten(contours[pi])) > 0 else -1
     pcx, pcy = (px0 + px1) / 2, (py0 + py1) / 2
     radius = min(px1 - px0, py1 - py0) / 2
     face = label in ('Cross', 'Circle', 'Square', 'Triangle', 'Options', 'Create')
@@ -302,7 +298,7 @@ def _plan_stick(label, contours):
         lines = [i for i, op in enumerate(ops) if op == 'lineTo']
         curves = [i for i, op in enumerate(ops) if op == 'curveTo']
         if len(lines) >= 5 and len(curves) >= 10:
-            area = abs(_area(_flatten(c)))
+            area = abs(ps5_glyphs.polygon_area(_flatten(c)))
             if best is None or area > best[0]:
                 best = (area, ci, lines)
     if best is None:
@@ -319,7 +315,7 @@ def _plan_stick(label, contours):
     seg_box = _bbox([[a, b] + seg_pts])
     disc = _flatten(c)
     dbox = _bbox([disc])
-    plate_sign = 1 if _area(disc) > 0 else -1
+    plate_sign = 1 if ps5_glyphs.polygon_area(disc) > 0 else -1
     cx = (a[0] + b[0]) / 2
     ybot = min(a[1], b[1]) - 0.0
     mid = (cx, ybot - 26)                                # lowest point of the closed notch cap

@@ -166,6 +166,41 @@ class MaskTest(unittest.TestCase):
         self.assertEqual(out[63, 63], 0)
         self.assertEqual(int(out.max()), 255)
 
+    def letters(self):
+        """Synthetic letter masks (antialiased): name -> (mask, true stroke width)."""
+        out = {}
+        for w in (4, 6):
+            ss = 8
+            im = Image.new('L', (64 * ss, 64 * ss), 0)
+            d = ImageDraw.Draw(im)
+            x0 = (32 - w / 2) * ss
+            d.rectangle((x0, 18 * ss, x0 + w * ss - 1, 46 * ss - 1), fill=255)                  # stem 28 tall
+            d.rectangle((20 * ss, 18 * ss, 44 * ss - 1, 18 * ss + w * ss - 1), fill=255)        # top bar, 24 wide
+            out[w] = (np.asarray(im.reduce(ss)), w)
+        return out
+
+    def test_stroke_width_estimate_matches_a_drawn_line(self):
+        for w in (3, 4.5, 6):
+            ss = 8
+            im = Image.new('L', (64 * ss, 64 * ss), 0)
+            ImageDraw.Draw(im).line((0, 32 * ss, 64 * ss, 32 * ss), fill=255, width=round(w * ss))
+            self.assertAlmostEqual(gt.stroke_width(np.asarray(im.reduce(ss)) / 255.0), w, delta=0.4)
+
+    def test_face_symbols_match_the_letter_box_and_stroke(self):
+        for w, (mask, _) in self.letters().items():
+            want_h = 28
+            want_w = gt.stroke_width(mask / 255.0)
+            for label in ('Cross', 'Circle', 'Square', 'Triangle'):
+                out = gt.redraw_mask(mask, label)
+                cov = out / 255.0
+                ys, xs = np.nonzero(cov > 0.5)
+                self.assertLessEqual(abs((ys.max() - ys.min() + 1) - want_h), 1, (label, w, 'height'))
+                self.assertLessEqual(abs((ys.max() + ys.min() + 1) / 2 - 32), 1.5, (label, w, 'centre'))
+                if label in ('Cross', 'Square', 'Circle'):
+                    self.assertLessEqual(abs((xs.max() - xs.min() + 1) - want_h), 2, (label, w, 'width'))
+                got = gt.stroke_width(cov)
+                self.assertLessEqual(abs(got - want_w), 0.12 * want_w + 0.25, (label, w, got, want_w))
+
     def test_all_four_face_symbols(self):
         for label in ('Cross', 'Circle', 'Square', 'Triangle'):
             out = gt.redraw_mask(self.mask(), label)

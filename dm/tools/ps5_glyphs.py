@@ -105,8 +105,7 @@ class _Canvas:
         self.dp.rounded_rectangle(box, radius * k, fill=255, corners=corners)
 
     def text(self, label, cx, cy, height, width=None):
-        for pts, w in _text_lines(label, cx, cy, height, width):
-            self.line(pts, w)
+        self.run(_text_ops(label, cx, cy, height, width))
 
     def run(self, ops):
         for op in ops:
@@ -124,30 +123,27 @@ SYMBOL_LABELS = ('Cross', 'Circle', 'Square', 'Triangle', 'L1', 'R1', 'L2', 'R2'
 _ARC_STEPS = 32
 
 
-def _text_lines(label, cx, cy, height, width=None):
-    """Stroke-font text as [(polyline, stroke width or None)] centred on (cx, cy)."""
+def _text_ops(label, cx, cy, height, width=None):
+    """Stroke-font text centred on (cx, cy) as ('line', polyline, stroke width or None) ops."""
     glyphs = [_FONT[c] for c in label]
     gap = 0.28 * height
     total = sum(g[0] * height for g in glyphs) + gap * (len(glyphs) - 1)
     x = cx - total / 2
     out = []
     for adv, strokes in glyphs:
-        for s in strokes:
-            out.append(([(x + px * height, cy - height / 2 + py * height) for px, py in s], width))
+        for st in strokes:
+            out.append(('line', [(x + px * height, cy - height / 2 + py * height) for px, py in st], width))
         x += adv * height + gap
     return out
 
 
-def _text_ops(label, cx, cy, height, width=None):
-    return [('line', pts, w) for pts, w in _text_lines(label, cx, cy, height, width)]
-
-
-def _symbol_ops(label: str, stroke: float | None = None):
-    """The symbol of a PS5 button (without its plate) as drawing ops in 48-cell units:
-    ('line', polyline, stroke width or None for the default) and ('ring', cx, cy, r_outer, width).
+def symbol_ops(label: str, stroke: float | None = None) -> list[tuple]:
+    """The symbol of `label` (without its plate) as strokes in 48-cell units (y down): ('line', [(x, y), ...],
+    width) with round caps and joins, and ('ring', cx, cy, r_outer, width). The same ops the renderer draws
+    and symbol_paths turns into contours, with every width spelled out; for a host that builds its own outline.
     `stroke` (cell units) replaces the default stroke width everywhere; None keeps the style's."""
     s = STYLE['stroke'] if stroke is None else stroke
-    d_ = None if stroke is None else stroke       # the width of "default" lines
+    d_ = s                                        # the width of "default" lines
     if label == 'Cross':
         d = 6.2
         return [('line', [(24 - d, 24 - d), (24 + d, 24 + d)], s * 1.2),
@@ -174,21 +170,13 @@ def _symbol_ops(label: str, stroke: float | None = None):
     raise KeyError(f'no PS5 symbol {label!r}; known: {SYMBOL_LABELS}')
 
 
-def symbol_ops(label: str, stroke: float | None = None) -> list[tuple]:
-    """The symbol of `label` as strokes in 48-cell units (y down): ('line', [(x, y), ...], width) with
-    round caps and joins, and ('ring', cx, cy, r_outer, width). The same ops the renderer draws and
-    symbol_paths turns into contours, with every width spelled out; for a host that builds its own outline."""
-    s = STYLE['stroke'] if stroke is None else stroke
-    return [(op[0], op[1], s if op[2] is None else op[2]) if op[0] == 'line' else op
-            for op in _symbol_ops(label, stroke)]
-
-
 def _circle(cx, cy, r):
     return [(cx + r * math.cos(2 * math.pi * i / _ARC_STEPS), cy + r * math.sin(2 * math.pi * i / _ARC_STEPS))
             for i in range(_ARC_STEPS)]
 
 
-def _area(poly):
+def polygon_area(poly):
+    """Signed area of a closed polygon [(x, y), ...] (positive for the winding the shoelace sum calls positive)."""
     return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(poly, poly[1:] + poly[:1])) / 2
 
 
@@ -203,7 +191,7 @@ def _stroke_contours(pts, width):
         nx, ny = -dy / n * r, dx / n * r
         out.append([(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)])
     out.extend(_circle(x, y, r) for x, y in pts)
-    return [c if _area(c) > 0 else c[::-1] for c in out]
+    return [c if polygon_area(c) > 0 else c[::-1] for c in out]
 
 
 def symbol_paths(label: str, stroke: float | None = None) -> list[list[tuple[float, float]]]:
@@ -213,9 +201,9 @@ def symbol_paths(label: str, stroke: float | None = None) -> list[list[tuple[flo
     `stroke` is the stroke width in 48-cell units (default: the style's), for a host that needs
     heavier or lighter symbols. Independent of Pillow; pure data, so each call returns fresh lists."""
     contours = []
-    for op in _symbol_ops(label, stroke):
+    for op in symbol_ops(label, stroke):
         if op[0] == 'line':
-            contours.extend(_stroke_contours(op[1], STYLE['stroke'] if op[2] is None else op[2]))
+            contours.extend(_stroke_contours(op[1], op[2]))
         else:
             _, cx, cy, r, w = op
             contours.append(_circle(cx, cy, r))
@@ -231,7 +219,7 @@ def _round_plate(c: _Canvas, cx=24.0, cy=24.0, r=None):
 
 def _face(c: _Canvas, label: str):
     _round_plate(c)
-    c.run(_symbol_ops(label))
+    c.run(symbol_ops(label))
 
 
 def _shoulder_span(label: str):
@@ -245,7 +233,7 @@ def _shoulder(c: _Canvas, label: str):
     left = label[0] == 'L'
     y0, y1, rad = _shoulder_span(label)
     c.rrect(lo, y0, hi, y1, rad, (left, not left, False, False))
-    c.run(_symbol_ops(label))
+    c.run(symbol_ops(label))
 
 
 def _stick(c: _Canvas, letter: str):
