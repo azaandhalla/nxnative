@@ -1,6 +1,6 @@
 # 07 Docs: game note, mod README, reference
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Spec: ../spec.md
 Blocked by: 06
@@ -9,3 +9,7 @@ Record the findings in the OoT game note (`dm/games/0400486024DEC000/README.md`)
 
 ## Acceptance
 - `dm/tools/tests/test_docs.py` passes (host-run).
+
+## Answer
+
+Documented in `dm/games/0400486024DEC000/README.md` ("PS5 button prompts (mod)", plus an Open line). The bfotf wrap and RESTBL stay in the game note (file formats, no Symptom/Cause/Fix fit); the GOB order links to the existing nvn-objects entry, so no symptom-index change. Mod README written in the NSP folder (not in the repo). `test_docs.py` passes (host-run).
