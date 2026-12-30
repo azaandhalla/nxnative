@@ -22,3 +22,4 @@ dm/games/*/cb_extent.tsv
 # Switch keys: never commit
 *.keys
 .workmux.yaml
+container-config.json
