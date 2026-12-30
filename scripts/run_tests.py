@@ -5,7 +5,7 @@
     scripts/run_tests.py            # every dm/tools/tests/test_*.py
 
 The tests need the tool venv's packages (UnityPy, Pillow, ...), so this re-runs itself under the venv's
-Python: DM_VENV if set, else the first `venv` folder found beside the checkout or above it (the shared
+Python: DM_VENV if set, else the first `.venv` or `venv` folder found beside the checkout or above it (the shared
 `<drive>/venv` of AGENTS.md). Exits with unittest's status (non-zero when a test fails).
 """
 import os
@@ -21,7 +21,7 @@ def venv_python():
     if env:
         return Path(env) / 'bin' / 'python'
     for base in [REPO, *REPO.parents]:
-        for cand in (base / 'venv', base / 'games' / 'venv'):
+        for cand in (base / '.venv', base / 'venv', base / 'games' / 'venv'):
             py = cand / 'bin' / 'python'
             if py.exists():
                 return py
