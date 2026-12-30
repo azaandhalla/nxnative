@@ -1,6 +1,6 @@
 # 06 OoT mod builder CLI
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Spec: ../spec.md
 Blocked by: 04, 05
