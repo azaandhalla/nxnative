@@ -129,6 +129,26 @@ class SymbolPaths(unittest.TestCase):
         with self.assertRaises(KeyError):
             ps5_glyphs.symbol_paths('Up')
 
+    def test_stroke_argument_makes_every_symbol_heavier_and_the_default_unchanged(self):
+        for label in LABELS:
+            with self.subTest(label=label):
+                default = ps5_glyphs.symbol_paths(label)
+                self.assertEqual(default, ps5_glyphs.symbol_paths(label, None))
+                self.assertEqual(default, ps5_glyphs.symbol_paths(label, ps5_glyphs.STYLE['stroke']))
+                heavy = ps5_glyphs.symbol_paths(label, 3.0)
+                ink = lambda paths: winding_mask(paths, 192).sum()
+                self.assertGreater(ink(heavy), 1.25 * ink(default))
+
+    def test_symbol_ops_spell_out_every_width_and_follow_the_stroke_argument(self):
+        for label in LABELS:
+            with self.subTest(label=label):
+                for op in ps5_glyphs.symbol_ops(label):
+                    self.assertIn(op[0], ('line', 'ring'))
+                    self.assertTrue(op[2] > 0 if op[0] == 'line' else op[4] > 0)
+                widths = {op[2] for op in ps5_glyphs.symbol_ops(label, 3.0) if op[0] == 'line'}
+                self.assertTrue(all(min(abs(w - 3.0), abs(w - 3.6)) < 1e-9 for w in widths))   # the Cross's bars are 1.2 x
+        self.assertEqual(ps5_glyphs.symbol_ops('Circle')[0], ('ring', 24, 24, 7.6, ps5_glyphs.STYLE['stroke']))
+
     def test_circle_symbol_is_a_ring(self):
         m = winding_mask(ps5_glyphs.symbol_paths('Circle'), 96)
         self.assertEqual(m[48, 48], 0)            # hole in the middle
