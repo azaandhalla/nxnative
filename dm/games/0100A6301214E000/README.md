@@ -101,7 +101,7 @@ Prefabs reference sprites by (bundle, `path_id`), so a changed bundle must keep 
 **Build the mod.** From the shared tool venv, with the extracted RomFS in the work folder (`RomFS.img` is read in place):
 
 ```
-python3 dm/tools/engage_ps5_glyphs.py --romfs <NSP folder>/0100A6301214E000-work/RomFS.img \
+python3 dm/tools/engage_ps5_glyphs.py --romfs "<NSP folder>/0100A6301214E000_build/extract/v327680/RomFS.img" \
     --out "<NSP folder>/mods/ps5_glyphs/romfs" --preview <dir> --verify
 ```
 
