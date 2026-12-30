@@ -8,11 +8,12 @@ Everything here is bytes in, bytes out; nothing touches game data on its own.
     zs_compress(data, dicts, id=0)   same, with dictionary `id` (0: none); level ZS_LEVEL
     frame_dict_id(data)              the dictionary ID a frame names (0: none)
     bfotf_unwrap(data) -> (Bfotf, otf); bfotf_wrap(Bfotf, otf)
-                                     8-byte header + OTF XORed with a repeating 4-byte key
+                                     4-byte magic, the OTF's length (big-endian, XORed with
+                                     BFOTF_SIZE_MASK), then the OTF XORed with a repeating 4-byte key
     bntx_textures(bntx)              texture table: dicts with name, fmt, fmts, w, h, bh, size, off ...
     bntx_read(bntx, tex)             linear (deswizzled) block data of a texture
     bntx_write(bntx, tex, linear)    new bytearray: the texture's data swizzled back in place
-    Restbl(data)                     RESTBL size table: get / raise_size / pack
+    Restbl(data)                     RESTBL size table: get / fit / pack
 Only the `zstandard` module is needed (Mac tool venv); the rest is stdlib.
 """
 from __future__ import annotations
@@ -134,9 +135,15 @@ def zs_compress(data: bytes, dicts: dict[int, bytes], dict_id: int = 0, level: i
 _OTF_MAGICS = (b'OTTO', b'\x00\x01\x00\x00', b'true')
 
 
+# The wrapper's second word is the OTF's length, big-endian, XORed with this (every bfotf and bfttf in the 1.1.1
+# RomFS).  The game reads only that many bytes: a longer OTF behind the old length loses its tail (glyphs whose
+# charstrings lie there fail in FreeType with Invalid_File_Format and the game reads through null).
+BFOTF_SIZE_MASK = 0xA6018502
+
+
 @dataclass(frozen=True)
 class Bfotf:
-    header: bytes   # the 8 bytes before the OTF, kept as they are
+    magic: bytes    # the first 4 bytes, kept as they are
     key: bytes      # 4 bytes, repeated over the OTF
 
 
@@ -156,12 +163,16 @@ def bfotf_unwrap(data: bytes) -> tuple[Bfotf, bytes]:
     for m in _OTF_MAGICS:
         key = bytes(a ^ b for a, b in zip(data[8:12], m))
         otf = _xor(data[8:], key)
-        if otf[:4] == m and _has_tables(otf, (b'cmap', b'head')): return Bfotf(bytes(data[:8]), key), otf
+        if otf[:4] == m and _has_tables(otf, (b'cmap', b'head')):
+            size, = struct.unpack_from('>I', data, 4)
+            if size ^ BFOTF_SIZE_MASK != len(otf):
+                raise FormatError(f'bfotf: header gives length {size ^ BFOTF_SIZE_MASK}, the OTF is {len(otf)} bytes')
+            return Bfotf(bytes(data[:4]), key), otf
     raise FormatError('bfotf: no OTF magic under any XOR key')
 
 
 def bfotf_wrap(w: Bfotf, otf: bytes) -> bytes:
-    return w.header + _xor(otf, w.key)
+    return w.magic + struct.pack('>I', len(otf) ^ BFOTF_SIZE_MASK) + _xor(otf, w.key)
 
 
 # ---- BNTX ----------------------------------------------------------------------------------
@@ -241,9 +252,17 @@ def bntx_write(d, t: dict, linear: bytes) -> bytearray:
 
 # ---- RESTBL --------------------------------------------------------------------------------
 
+def _round32(n: int) -> int: return (n + 31) & ~31
+
+
 class Restbl:
     """ResourceSizeTable (RESTBL v1): sorted (CRC32 of path, size) entries plus named collision entries.
-    Paths are relative to the RomFS; a `.zs` suffix is ignored."""
+    Paths are relative to the RomFS; a `.zs` suffix is ignored.
+
+    An entry is not the file's size plus slack: it is the decompressed size rounded up to 32 bytes plus a
+    fixed overhead for the file's type (264 for bfotf, bntx, bfttf and most others; 272 baev and bfevfl,
+    312 pack, 4144 blarc ...: measured on every type in the 1.1.1 RomFS).  The game's loader refuses a file
+    whose entry is smaller than that, so an edited file's entry keeps its type's overhead (`fit`)."""
     HEAD = struct.Struct('<6sIIII')
 
     def __init__(self, data: bytes):
@@ -272,12 +291,15 @@ class Restbl:
         e = self._find(path)
         return None if e is None else e[1]
 
-    def raise_size(self, path: str, size: int) -> bool:
-        """Raise the entry for `path` to `size` if it is smaller; True when it changed."""
+    def fit(self, path: str, old_size: int, new_size: int) -> bool:
+        """Make the entry for `path` hold a file that went from `old_size` to `new_size` decompressed bytes:
+        the new size rounded up to 32 plus the overhead the entry had over the old one.  Never lowered;
+        True when it changed."""
         e = self._find(path)
         if e is None: raise KeyError(path)
-        if e[1] >= size: return False
-        e[1] = size
+        need = _round32(new_size) + max(e[1] - _round32(old_size), 0)
+        if e[1] >= need: return False
+        e[1] = need
         return True
 
     def pack(self) -> bytes:

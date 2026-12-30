@@ -32,7 +32,8 @@ GLYPHS = {0xE040: 'A', 0xE041: 'B', 0xE044: 'L', 0xE04B: 'Plus', 0xE049: 'DPad'}
 TEXTURES = {'OcarinaButtonA_00': (0x2d06, 24, 24, 1), 'OcarinaButtonB_00': (0x2d06, 24, 24, 1),
             'KeyTexFontA_00': (0x1d01, 16, 16, 1), 'ActionCursorGlow_00': (0x1d01, 40, 12, 0)}
 BLOCK_BYTES = {0x2d06: 16, 0x1d01: 8}
-HEADER = bytes.fromhex('d99b871aa601bde2')
+MAGIC = bytes.fromhex('d99b871a')
+SIZE_MASK = 0xA6018502          # header word 2 = OTF length ^ this, big-endian (1.1.1's External: 14,560 -> a601bde2)
 KEY = bytes.fromhex('8a31c4e7')
 
 
@@ -123,10 +124,10 @@ def make_otf(glyphs: dict[int, str] = GLYPHS, advance: int = 1000) -> bytes:
     return buf.getvalue()
 
 
-def wrap_font(otf: bytes, header: bytes = HEADER, key: bytes = KEY) -> bytes:
+def wrap_font(otf: bytes, magic: bytes = MAGIC, key: bytes = KEY) -> bytes:
     n = len(otf)
     x = (int.from_bytes(otf, 'little') ^ int.from_bytes((key * (n // 4 + 1))[:n], 'little')).to_bytes(n, 'little')
-    return header + x
+    return magic + (n ^ SIZE_MASK).to_bytes(4, 'big') + x
 
 
 # ---- BNTX --------------------------------------------------------------------------------------

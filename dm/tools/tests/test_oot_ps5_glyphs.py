@@ -59,7 +59,7 @@ class ModBuilderTest(unittest.TestCase):
         self.enc.chmod(self.enc.stat().st_mode | stat.S_IXUSR)
         self.romfs = self.tmp / 'RomFS'
         self.out = self.tmp / 'out'
-        self.build(font_slack=10000)
+        self.build()
 
     def build(self, **kw):
         self.fx = fx.build(self.romfs, **kw)
@@ -81,7 +81,7 @@ class ModBuilderTest(unittest.TestCase):
     def test_listed_glyphs_and_textures_change_and_nothing_else(self):
         code, out, err = self.go()
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX]))     # same paths as the RomFS, no table
+        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.TABLE]))   # same paths as the RomFS; the font grew
         _, otf = of.bfotf_unwrap(self.decoded(fx.FONT))
         for cp in GLYPHS:
             self.assertNotEqual(outline(otf, cp), outline(self.fx.font_otf, cp), hex(cp))
@@ -103,17 +103,18 @@ class ModBuilderTest(unittest.TestCase):
             self.assertIn(f'glyph U+{cp:04X} {label}', out)
         for n in TEXTURES:
             self.assertIn(f'texture {n}', out)
-        self.assertIn('size table: not written', out)
+        self.assertIn('size table: written', out)
 
-    def test_size_table_is_written_only_when_an_entry_needs_raising_and_only_that_one(self):
-        self.build(font_slack=0)
+    def test_size_table_raises_only_the_font_entry_keeping_its_overhead(self):
         code, out, _ = self.go()
         self.assertEqual(code, 0, out)
         self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.TABLE]))
         font = self.decoded(fx.FONT)
         old, new = of.Restbl(self.fx.table), of.Restbl(self.decoded(fx.TABLE))
         self.assertGreater(len(font), len(self.fx.font_wrapped))
-        self.assertEqual(new.get(fx.FONT), len(font))
+        r32 = lambda n: (n + 31) & ~31
+        n = len(self.fx.font_wrapped)
+        self.assertEqual(new.get(fx.FONT), r32(len(font)) + old.get(fx.FONT) - r32(n))
         self.assertEqual(new.name_len, old.name_len)
         self.assertEqual(len(old.crc) + len(old.names), len(new.crc) + len(new.names))
         diff = [(a, b) for a, b in zip(old.crc + old.names, new.crc + new.names) if a != b]
@@ -175,18 +176,16 @@ class ModBuilderTest(unittest.TestCase):
         self.assertEqual(tree(self.tmp / 'a'), tree(self.tmp / 'b'))
         self.assertTrue(tree(self.tmp / 'a'))
 
-    def test_a_stale_size_table_from_an_earlier_run_is_removed(self):
-        self.build(font_slack=0)
+    def test_a_stale_size_table_from_an_earlier_run_is_replaced(self):
+        (self.out / fx.TABLE).parent.mkdir(parents=True)
+        (self.out / fx.TABLE).write_bytes(b'stale')
         self.assertEqual(self.go()[0], 0)
-        self.assertTrue((self.out / fx.TABLE).exists())
-        self.build(font_slack=10000)
-        self.assertEqual(self.go()[0], 0)
-        self.assertFalse((self.out / fx.TABLE).exists())
+        self.assertIsNotNone(of.Restbl(self.decoded(fx.TABLE)).get(fx.FONT))
 
     def test_preview_folder_gets_pngs(self):
         # BC4 masks only: the fake encoder's blocks are not valid ASTC, which the preview's decoder cannot read
         masks = {n: v for n, v in fx.TEXTURES.items() if v[0] == 0x1d01}
-        self.build(font_slack=10000, textures=masks)
+        self.build(textures=masks)
         self.spec = dataclasses.replace(self.spec, textures=('KeyTexFontA_00',))
         prev = self.tmp / 'prev'
         code, _, _ = self.go(None, '--preview', prev)

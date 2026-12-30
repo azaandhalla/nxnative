@@ -70,12 +70,29 @@ class BfotfTest(Case):
     def test_unwrap_recovers_otf_header_and_key(self):
         w, otf = of.bfotf_unwrap(self.fx.font_wrapped)
         self.assertEqual(otf, self.fx.font_otf)
-        self.assertEqual((w.header, w.key), (fx.HEADER, fx.KEY))
+        self.assertEqual((w.magic, w.key), (fx.MAGIC, fx.KEY))
         self.assertEqual(otf[:4], b'OTTO')
 
     def test_rewrap_is_byte_identical(self):
         w, otf = of.bfotf_unwrap(self.fx.font_wrapped)
         self.assertEqual(of.bfotf_wrap(w, otf), self.fx.font_wrapped)
+
+    def test_the_header_holds_the_otfs_length(self):
+        # the real External font's header: 14,560 bytes of OTF
+        self.assertEqual(int.from_bytes(bytes.fromhex('a601bde2'), 'big') ^ of.BFOTF_SIZE_MASK, 14_560)
+
+    def test_rewrapping_a_longer_otf_gives_its_new_length(self):
+        # the crash this guards against: the old length kept, the game read only that much of a grown font
+        w, otf = of.bfotf_unwrap(self.fx.font_wrapped)
+        grown = otf + bytes(2184)
+        data = of.bfotf_wrap(w, grown)
+        self.assertEqual(int.from_bytes(data[4:8], 'big') ^ of.BFOTF_SIZE_MASK, len(grown))
+        self.assertEqual(of.bfotf_unwrap(data), (w, grown))
+
+    def test_a_header_whose_length_disagrees_is_refused(self):
+        bad = bytearray(self.fx.font_wrapped)
+        bad[7] ^= 0x10
+        with self.assertRaises(of.FormatError): of.bfotf_unwrap(bytes(bad))
 
     def test_wrapped_bytes_are_not_the_otf(self):
         self.assertNotEqual(self.fx.font_wrapped[8:], self.fx.font_otf)
@@ -133,6 +150,9 @@ class BntxTest(Case):
         with self.assertRaises(of.FormatError): of.bntx_textures(b'XXXX' + bytes(64))
 
 
+def r32(n): return (n + 31) & ~31
+
+
 class RestblTest(Case):
     def setUp(self):
         super().setUp()
@@ -148,27 +168,44 @@ class RestblTest(Case):
         self.assertEqual(self.t.get('Collided/File.bin'), 77)
         self.assertIsNone(self.t.get('No/Such.bin'))
 
-    def test_raise_changes_one_entry_only(self):
+    def test_fit_keeps_the_entrys_overhead_over_the_rounded_size(self):
+        n = len(self.fx.font_wrapped)
+        overhead = n + 288 - r32(n)                       # what the fixture's entry has over the old file
+        self.assertTrue(self.t.fit(fx.FONT, n, n + 1000))
+        self.assertEqual(self.t.get(fx.FONT), r32(n + 1000) + overhead)
+
+    def test_fit_changes_one_entry_only(self):
         old = of.Restbl(self.raw)
-        self.assertTrue(self.t.raise_size(fx.FONT, len(self.fx.font_wrapped) + 1000))
+        n = len(self.fx.font_wrapped)
+        self.assertTrue(self.t.fit(fx.FONT, n, n + 1000))
         new = self.t.pack()
         self.assertEqual(len(new), len(self.raw))
         diff = [i for i in range(len(new)) if new[i] != self.raw[i]]
         self.assertTrue(diff and diff[-1] - diff[0] < 4)
         again = of.Restbl(new)
-        self.assertEqual(again.get(fx.FONT), len(self.fx.font_wrapped) + 1000)
+        self.assertEqual(again.get(fx.FONT), self.t.get(fx.FONT))
         for p in (fx.BNTX, fx.OTHER, 'Collided/File.bin'): self.assertEqual(again.get(p), old.get(p))
 
-    def test_smaller_size_is_not_lowered(self):
-        self.assertFalse(self.t.raise_size(fx.FONT, 10))
+    def test_fit_never_lowers_and_leaves_a_same_size_file_alone(self):
+        n = len(self.fx.font_wrapped)
+        self.assertFalse(self.t.fit(fx.FONT, n, 10))
+        self.assertFalse(self.t.fit(fx.FONT, n, n))
+        self.assertFalse(self.t.fit(fx.FONT, n, r32(n)))  # the same 32-byte size: the entry already holds it
         self.assertEqual(self.t.pack(), self.raw)
 
-    def test_raising_a_collision_entry(self):
-        self.assertTrue(self.t.raise_size('Collided/File.bin', 99))
-        self.assertEqual(of.Restbl(self.t.pack()).get('Collided/File.bin'), 99)
+    def test_fit_on_the_real_font_numbers(self):
+        # 1.1.1's External font: 14,568 bytes, entry 14,856 (14,592 + 264).  The PS5 font is 16,752 bytes; an
+        # entry of the bare 16,752 made the game refuse the font and crash at boot; it needs 16,768 + 264.
+        t = of.Restbl(fx.restbl({fx.FONT[:-3]: 14_856}, {}))
+        self.assertTrue(t.fit(fx.FONT, 14_568, 16_752))
+        self.assertEqual(t.get(fx.FONT), 17_032)
+
+    def test_fitting_a_collision_entry(self):
+        self.assertTrue(self.t.fit('Collided/File.bin', 40, 99))      # 77 = 64 + 13
+        self.assertEqual(of.Restbl(self.t.pack()).get('Collided/File.bin'), 128 + 13)
 
     def test_unknown_path_raises(self):
-        with self.assertRaises(KeyError): self.t.raise_size('No/Such.bin', 5)
+        with self.assertRaises(KeyError): self.t.fit('No/Such.bin', 5, 6)
 
     def test_bad_table_is_refused(self):
         with self.assertRaises(of.FormatError): of.Restbl(self.raw[:-1])

@@ -10,7 +10,9 @@ files, at their RomFS paths, so the output folder is a `--romfs-overlay`:
     (oot_glyph_font.py), decompressed with its zstd dictionary, unwrapped, edited, wrapped, recompressed;
   * `Common.bntx` (`UI/Layout2Archive/...bntx.zs`): the ocarina note plates and the action-HUD letter masks
     (oot_glyph_textures.py; ASTC needs ARM's astcenc, `brew install astc-encoder`);
-  * the ResourceSizeTable, only when a changed file outgrew its entry: that entry alone is raised.
+  * the ResourceSizeTable, only when a changed file outgrew its entry: that entry alone is raised, keeping
+    its type's overhead over the file (oot_formats.Restbl; an entry of the bare size makes the game refuse
+    the file).
 
 Left alone: the D-pad, sticks and stick directions, HOME, capture, the Zelda Notes icon and every other byte.
 The mod only looks right with "Buttons by letter" (DM_PAD_LETTERS=1).
@@ -125,7 +127,8 @@ def _build(a, build: Build):
     preview: dict = {}
     # font
     zs = files[FONT]
-    wrapper, otf = of.bfotf_unwrap(of.zs_decompress(zs, dicts))
+    old_font = of.zs_decompress(zs, dicts)
+    wrapper, otf = of.bfotf_unwrap(old_font)
     new_otf, done = glyph_font.replace_glyphs(otf, build.glyphs)
     missing = sorted(set(build.glyphs) - {cp for cp, _ in done})
     if missing:
@@ -147,12 +150,12 @@ def _build(a, build: Build):
     outputs = {FONT: of.zs_compress(new_font, dicts, of.frame_dict_id(zs)),
                BNTX: of.zs_compress(new_bntx, dicts, of.frame_dict_id(files[BNTX]))}
     raised = []
-    for rel, size in ((FONT, len(new_font)), (BNTX, len(new_bntx))):
+    for rel, old, new in ((FONT, old_font, new_font), (BNTX, old_bntx, new_bntx)):
         entry = table.get(rel)
         if entry is None:
             raise ToolError(f'the size table has no entry for {rel}')
-        if table.raise_size(rel, size):
-            raised.append(f'raised {rel[:-3]} in the size table: {entry:,} -> {size:,}')
+        if table.fit(rel, len(old), len(new)):
+            raised.append(f'raised {rel[:-3]} in the size table: {entry:,} -> {table.get(rel):,} (file {len(old):,} -> {len(new):,})')
     if raised:
         lines += raised
         outputs[TABLE] = of.zs_compress(table.pack(), dicts, of.frame_dict_id(files[TABLE]))
