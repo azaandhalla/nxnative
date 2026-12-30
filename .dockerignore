@@ -1,0 +1,8 @@
+container-config.json
+.workmux.yaml
+.scratch/
+games
+Firmware
+**/*.dmg
+**/*venv
+.git
