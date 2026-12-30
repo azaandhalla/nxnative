@@ -31,6 +31,8 @@ import ps5_glyphs           # noqa: E402
 
 RELEASES = 'https://github.com/ARM-software/astc-encoder/releases'
 ENCODERS = ('astcenc', 'astcenc-neon', 'astcenc-avx2', 'astcenc-sse4.1', 'astcenc-sse2')
+BC4 = next(k for k, v in of.FORMATS.items() if v == 'BC4_UNORM')
+ASTC_SRGB = next(k for k, v in of.FORMATS.items() if v == 'ASTC_4x4_SRGB')
 SS = 8                  # supersampling of the symbol raster
 SYMBOL_SCALE = 1.04     # symbol height as a share of the letter height (a thin ring or box reads smaller than a letter)
 
@@ -131,6 +133,15 @@ def _stroke_weight(cov: np.ndarray) -> float:
     return max(1.0, 2 * (float(np.median(d[ridge])) - 0.5) + 0.5)   # +0.5: even widths put the ridge half a pixel off
 
 
+def stroke_width(cov: np.ndarray) -> float:
+    """Mean stroke width in pixels of an antialiased coverage image: 2 * ink area / edge length (the edge
+    length is the summed gradient magnitude, so antialiased edges count once).  Exact for long strokes of any
+    direction and for rings; caps and corners bias it by a few percent."""
+    gy, gx = np.gradient(cov.astype(np.float64))
+    edge = float(np.hypot(gx, gy).sum())
+    return 2 * float(cov.sum()) / edge if edge > 0 else 1.0
+
+
 def _bbox(cov: np.ndarray, thr: float = 0.5):
     ys, xs = np.nonzero(cov > thr)
     if not len(ys): return None
@@ -139,7 +150,8 @@ def _bbox(cov: np.ndarray, thr: float = 0.5):
 
 # ---- the symbol raster ---------------------------------------------------------------------------
 
-def _symbol_coverage(label: str, shape, height: float, weight: float, cx: float, cy: float) -> np.ndarray:
+def _symbol_coverage(label: str, shape, height: float, weight: float, cx: float, cy: float,
+                     thin: bool = False) -> np.ndarray:
     """Coverage 0..1 of the PS5 symbol: its ink box is `height` tall, strokes `weight` wide, centred on (cx, cy)
     (pixel coordinates, pixel centres at +0.5).  The geometry layer draws thin outlines; the strokes are grown
     to `weight` with a round brush, and the scale is solved so the grown box is `height` tall."""
@@ -150,7 +162,17 @@ def _symbol_coverage(label: str, shape, height: float, weight: float, cx: float,
     stroke_u = ps5_glyphs.STYLE['stroke'] / 48.0
     k = (height - weight) / (uh - stroke_u) if uh > stroke_u and weight < height else height / uh
     r = max(0.0, (weight - stroke_u * k) / 2)
-    if r == 0: k = height / uh
+    if r == 0:
+        k = height / uh
+        if thin:        # thinner than the geometry's own strokes: draw them thinner (no brush), at the same height
+            t = weight * 48.0 / k
+            for _ in range(4):
+                paths = ps5_glyphs.symbol_paths(label, stroke=t)
+                xs = np.array([p[0] for c in paths for p in c])
+                ys = np.array([p[1] for c in paths for p in c])
+                uw, uh = xs.max() - xs.min(), ys.max() - ys.min()
+                k = height / uh
+                t = weight * 48.0 / k
     ux, uy = (xs.max() + xs.min()) / 2, (ys.max() + ys.min()) / 2
     h, w = shape
     pos = Image.new('L', (w * SS, h * SS), 0)
@@ -158,13 +180,11 @@ def _symbol_coverage(label: str, shape, height: float, weight: float, cx: float,
     band = Image.new('L', (w * SS, h * SS), 0)
     dp, dn, db = ImageDraw.Draw(pos), ImageDraw.Draw(neg), ImageDraw.Draw(band)
 
-    def sign(c):
-        return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(c, c[1:] + c[:1]))
-    first = sign(paths[0])
+    first = ps5_glyphs.polygon_area(paths[0])
     for c in paths:
         pts = [((x - ux) * k + cx, (y - uy) * k + cy) for x, y in c]
         pts = [(x * SS, y * SS) for x, y in pts]
-        (dp if sign(c) * first > 0 else dn).polygon(pts, fill=255)
+        (dp if ps5_glyphs.polygon_area(c) * first > 0 else dn).polygon(pts, fill=255)
         if r > 0:
             for p0, p1 in zip(pts, pts[1:] + pts[:1]):
                 db.line([p0, p1], fill=255, width=max(1, round(2 * r * SS)))
@@ -176,17 +196,41 @@ def _symbol_coverage(label: str, shape, height: float, weight: float, cx: float,
     return cov
 
 
-def _draw_symbol(label, shape, letter_cov, allowed) -> np.ndarray:
-    """Symbol coverage sized from the letter's coverage; shrunk until it lies inside `allowed`."""
+def _fit_symbol(label, shape, height, weight, cx, cy, want_h, want_w):
+    """Symbol coverage whose measured ink height is `want_h` and measured stroke (stroke_width) is `want_w`:
+    the drawn height and brush weight are corrected from what the raster measures, a few rounds.
+    Returns (coverage, height, weight)."""
+    for _ in range(8):
+        cov = _symbol_coverage(label, shape, height, weight, cx, cy, thin=True)
+        ys = np.flatnonzero((cov > 0.5).any(axis=1))
+        got_h, got_w = (ys.max() - ys.min() + 1), stroke_width(cov)
+        if abs(got_h - want_h) <= 0.25 and abs(got_w - want_w) <= 0.05 * want_w: break
+        height *= want_h / got_h
+        weight *= want_w / got_w
+    return cov, height, weight
+
+
+def _draw_symbol(label, shape, letter_cov, allowed, measured=False) -> np.ndarray:
+    """Symbol coverage sized from the letter's coverage; shrunk until it lies inside `allowed`.  `measured`
+    sizes it to the letter's own ink height and stroke_width (masks); otherwise the plate's estimate and
+    SYMBOL_SCALE are used."""
     y0, y1, x0, x1 = _bbox(letter_cov)
     cx, cy = (x0 + x1 + 1) / 2, (y0 + y1 + 1) / 2
-    height = (y1 - y0 + 1) * SYMBOL_SCALE
-    weight = _stroke_weight(letter_cov)
+    if measured:
+        want_h, want_w = y1 - y0 + 1, stroke_width(letter_cov)
+        height, weight = want_h, want_w
+    else:
+        height = (y1 - y0 + 1) * SYMBOL_SCALE
+        weight = _stroke_weight(letter_cov)
     for _ in range(16):
-        cov = _symbol_coverage(label, shape, height, weight, cx, cy)
+        if measured:
+            cov, height, weight = _fit_symbol(label, shape, height, weight, cx, cy, want_h, want_w)
+        else:
+            cov = _symbol_coverage(label, shape, height, weight, cx, cy)
         if not (cov[~allowed] > 0.02).any(): return cov
         height *= 0.94
         weight *= 0.97
+        if measured: want_h, want_w = want_h * 0.94, want_w * 0.97
     return cov
 
 
@@ -245,7 +289,7 @@ def redraw_mask(mask: np.ndarray, label: str) -> np.ndarray:
     h, w = mask.shape
     allowed = np.zeros(mask.shape, dtype=bool)
     allowed[1:-1, 1:-1] = True
-    sym = _draw_symbol(label, mask.shape, cov, allowed)
+    sym = _draw_symbol(label, mask.shape, cov, allowed, measured=True)
     return np.clip(np.round(sym * 255), 0, 255).astype(np.uint8)
 
 
@@ -274,10 +318,10 @@ def decode_texture(d, t: dict) -> np.ndarray:
     """RGBA uint8 array (ASTC) or 2D uint8 mask (BC4) of a texture."""
     import texture2ddecoder as t2d
     raw = of.bntx_read(d, t)
-    if t['fmt'] == 0x2d06:
+    if t['fmt'] == ASTC_SRGB:
         bgra = np.frombuffer(t2d.decode_astc(raw, t['w'], t['h'], 4, 4), dtype=np.uint8).reshape(t['h'], t['w'], 4)
         return bgra[..., [2, 1, 0, 3]].copy()
-    if t['fmt'] == 0x1d01:
+    if t['fmt'] == BC4:
         bgra = np.frombuffer(t2d.decode_bc4(raw, t['w'], t['h']), dtype=np.uint8).reshape(t['h'], t['w'], 4)
         return bgra[..., 2].copy()                  # BC4 decodes into the red channel
     raise of.FormatError(f"{t['name']}: {t['fmts']} is not handled")
@@ -291,9 +335,9 @@ def replace_glyph_textures(bntx: bytes, encoder: str | None) -> tuple[bytes, lis
     plates = [n for n in PLATE_LABELS if n in textures]
     masks = [n for n in MASK_LABELS if n in textures]
     for n in plates:
-        if textures[n]['fmt'] != 0x2d06: raise of.FormatError(f"{n}: expected ASTC_4x4_SRGB, found {textures[n]['fmts']}")
+        if textures[n]['fmt'] != ASTC_SRGB: raise of.FormatError(f"{n}: expected ASTC_4x4_SRGB, found {textures[n]['fmts']}")
     for n in masks:
-        if textures[n]['fmt'] != 0x1d01: raise of.FormatError(f"{n}: expected BC4_UNORM, found {textures[n]['fmts']}")
+        if textures[n]['fmt'] != BC4: raise of.FormatError(f"{n}: expected BC4_UNORM, found {textures[n]['fmts']}")
     if plates:
         if encoder is None or find_astcenc(encoder) is None:
             raise _missing('no astcenc encoder found' if encoder is None else f'astcenc not found at {encoder}')
