@@ -99,6 +99,11 @@ def main(argv=None, build: Build | None = None) -> int:
         return 1
     print('\n'.join(lines), flush=True)       # the report first: a folder that cannot be written still shows what was built
     try:
+        if a.preview:                           # before --out: a preview that fails leaves no overlay
+            a.preview.mkdir(parents=True, exist_ok=True)
+            for name, save in preview.items():
+                save(a.preview / name)
+                print(f'preview {a.preview / name}')
         for rel, data in outputs.items():
             p = a.out / rel
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -107,13 +112,8 @@ def main(argv=None, build: Build | None = None) -> int:
         if TABLE not in outputs:
             (a.out / TABLE).unlink(missing_ok=True)
     except OSError as e:
-        print(f'oot_ps5_glyphs: cannot write {a.out}: {e}', file=sys.stderr)
+        print(f'oot_ps5_glyphs: cannot write {e.filename or a.out}: {e}', file=sys.stderr)
         return 1
-    if a.preview:
-        a.preview.mkdir(parents=True, exist_ok=True)
-        for name, save in preview.items():
-            save(a.preview / name)
-            print(f'preview {a.preview / name}')
     return 0
 
 

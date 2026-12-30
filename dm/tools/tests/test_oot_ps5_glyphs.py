@@ -193,6 +193,24 @@ class ModBuilderTest(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(sorted(p.name for p in prev.iterdir()), ['font_preview.png', 'textures.png'])
 
+    def test_a_preview_that_fails_leaves_no_overlay(self):
+        blocked = self.tmp / 'prev'
+        blocked.write_text('a file where the preview folder should go')
+        code, _, err = self.go(None, '--preview', blocked)
+        self.assertNotEqual(code, 0)
+        self.assertIn('prev', err)
+        self.assertEqual(tree(self.out), {})
+
+    def test_a_preview_renderer_that_raises_leaves_no_overlay(self):
+        def boom(*a, **k):
+            raise RuntimeError('preview failed')
+        saved = opg.glyph_font.preview_sheet
+        opg.glyph_font.preview_sheet = boom
+        self.addCleanup(setattr, opg.glyph_font, 'preview_sheet', saved)
+        with self.assertRaises(RuntimeError):
+            self.go(None, '--preview', self.tmp / 'prev')
+        self.assertEqual(tree(self.out), {})
+
     def test_the_shipped_build_table_is_complete(self):
         b = opg.BUILD
         self.assertEqual(sorted(b.hashes), sorted(INPUTS))
