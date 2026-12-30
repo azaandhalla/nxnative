@@ -80,6 +80,38 @@ General host changes first needed here; each applies to every game:
 - **Pool finalize evicting shared textures** (`mtl_alias_drop_pool`), deferred release of pool buffers, the memory line's `serial objects` / `freed but alive` / `shared textures`: [Finalized pools kept alive by residency and the sharing table](../../../docs/reference/nvn-objects.md#finalized-pools-kept-alive-by-residency-and-the-sharing-table).
 - **Unity `Shader` objects** (`unityfs.py`): [Unity 2020.3 Shader objects in UnityFS bundles](../../../docs/reference/shaders.md#unity-20203-shader-objects-in-unityfs-bundles); **separate textures** (`NVN_SEPTEX_SLOT0`): [04, section 3](../../../docs/agents/04-graphics.md#3-find-the-binding-layout-by-census).
 - **Prewarm lists**: [development.md](../../../docs/development.md#prewarm-lists).
+- **UnityPy's native accelerator** (`unitypy_safe.py`, the PS5 prompt tools): [UnityPy's native accelerator crashes the tool venv's Python](../../../docs/reference/packing.md#unitypys-native-accelerator-crashes-the-tool-venvs-python).
+
+## PS5 button prompts (mod)
+
+Status: tool built and its output verified against the source bundles (current); in-game validation is open ([Open](#open)).
+
+**Where the prompts live (current, from the 2.0.0 RomFS; language-independent, no per-region variant).** Under `Data/StreamingAssets/aa/Switch/fe_assets_ui/icon/`:
+
+| Bundle | What | Shown by |
+|---|---|---|
+| `buttonoutline/button_filled.bundle` | SpriteAtlas `Button_Filled`, 21 sprites of 48x48 in one 256x256 ASTC 4x4 texture, translucent black plates | the KeyHelp footer bar and most screens (22 prefabs) |
+| `button/button.bundle` | SpriteAtlas `Button`, 19 outline-only sprites (plates about 40x40 at a 44-pixel pitch), tinted by the game | BattleInfo, Config, ContentTitle, KeyHelpTitleBar, telops (15 prefabs) |
+| `spriteassets/system.bundle` + `spritetexture/system.bundle` | TextMeshPro sprite asset `System` (111 glyphs) and its texture (2048x256, 12 mips) | inline icons in message text: a `0x0E` group 8 control code carries the glyph name (`A`, `B`, `X`, `Y`, `L`, `R`, `ZL`, `ZR`, `Plus`, `Minus`, `StickL`, `StickR`, `Up`, `Down`) |
+
+Prefabs reference sprites by (bundle, `path_id`), so a changed bundle must keep every object, `path_id` and the file name; only pixels change. The TMP cells sit at x = 1 mod 50, not on ASTC block boundaries. `Mess.LoadSpriteAsset` loads `UI/Icon/SpriteAssets/System` as an ordinary Addressables key; the sprite-asset bundle needs no change. Separate art not touched: the Muscle Exercises stick prompts (`hub/muscleexercises/textures/stickl.bundle`, `stickr.bundle`, 200x200 white plates).
+
+**No integrity check on bundles (current).** The Addressables catalog (`catalog.bundle`, Addressables 1.18.9, no remote catalog) has `m_Crc` 0, an empty `m_Hash` and no `UseCrcForCachedBundles` in all 27,150 bundle entries, and the game's code has no bundle-verifying function. A changed bundle loads without a catalog edit; `m_BundleSize` is not compared for local bundles. Not yet seen in a run ([Open](#open)).
+
+**Build the mod.** From the shared tool venv, with the extracted RomFS in the work folder (`RomFS.img` is read in place):
+
+```
+python3 dm/tools/engage_ps5_glyphs.py --romfs <NSP folder>/0100A6301214E000-work/RomFS.img \
+    --out "<NSP folder>/mods/ps5_glyphs/romfs" --preview <dir> --verify
+```
+
+It redraws A, B, X, Y, L, R, ZL, ZR, Plus, Minus, StickLPush and StickRPush in both atlases (original shapes drawn by `dm/tools/ps5_glyphs.py` in Engage's own style: Cross, Circle, Square, Triangle, L1, R1, L2, R2, Options, Create, L3, R3) and the matching glyphs in the TMP sheet (all mips); `bundle_sprites.py` writes only those cells, and the output holds the three changed bundles at their RomFS paths. Atlas `Button` stores each 48x48 sprite as a trimmed rectangle (about 40x40 at an offset of about 4 pixels; `L` / `R` 40x36, `StickRPush` 34x41); the tool is given the whole 48x48 cell and writes only the sprite's own rectangle, and `test_button_atlas_glyphs_fit_their_trimmed_rects` checks that no glyph ink falls outside those rectangles (current). The 2.0.0 build gate is the SHA-256 of the four bundles read: any other build stops with nothing written. The run is deterministic, and `--verify` checks the output against the source (same CAB file names, compression mode, objects and `path_id`s, externals, non-texture objects byte for byte, textures same format, size and mips). UnityPy is used through `unitypy_safe.py`, a workaround for a segfault in its native accelerator whose cause is open ([UnityPy's native accelerator crashes the tool venv's Python](../../../docs/reference/packing.md#unitypys-native-accelerator-crashes-the-tool-venvs-python)). Tests: `dm/tools/tests/test_engage_ps5_glyphs.py`, run with `scripts/run_tests.py`.
+
+Pack it with `scripts/build_ipa_from_nsp.py ... --romfs-overlay "<NSP folder>/mods/ps5_glyphs/romfs"` (beside `--exefs-patches` for `EngageRaiseDifficulty`); building without the flag removes the mod. The player page is `mods/ps5_glyphs/README.md` in the NSP folder.
+
+**Buttons by letter must stay on (current).** The prompts name the PS5 button that is pressed, so the host has to map by label: Cross to A (confirm), Circle to B (back), Square to X, Triangle to Y. That is the launcher's "Buttons by letter" (`DM_PAD_LETTERS=1`, [services.md](../../../docs/reference/services.md#face-buttons-by-position-not-by-an-xbox-pads-letters)); with it off Cross would act as B. No host change and no automatic enabling: it is a player setting.
+
+**Left unchanged (current).** The D-pad and ArrowKey, StickL / StickR (stick movement), Home, Capture, the Muscle Exercises sticks, every other object of the bundles, and the iOS touch overlay. The prompts are fixed: they do not follow the connected controller. Sprite `path_id`s, atlas rectangles, glyph cells and the message scan are in the work folder's `ps5_glyphs/notes.md`.
 
 ## Open
 
@@ -87,3 +119,5 @@ General host changes first needed here; each applies to every game:
 - The early stalls are "probably fixed", not confirmed.
 - 03's entry on `StandardAllocator::Initialize` still gives Engage's layout as "5.5 / 8 GB on the Mac"; the profile has 4.375 / 5 GB.
 - `game.tsv`'s header still says the game "reaches the title screen on the Mac" and that the memory partition is "set for Mac bring-up".
+- UnityPy's native accelerator (`UnityPyBoost`) segfaults on Python 3.14; the tools run without it (`unitypy_safe.py`). Cause open; see the reference entry above.
+- PS5 prompts: not yet run in the game. Check on the Mac with the overlay and "Buttons by letter" on: the title menu, a battle map, a tutorial or help screen with inline icons, the Somniel; Cross confirms and Circle backs out. Confirm both atlases appear (KeyHelp footer and a BattleInfo or Config header) and the TMP sheet loads through the unchanged sprite-asset bundle. Also open: whether any other art bakes in a Nintendo prompt, and whether `Home`, `Capture` and `StickLPush` are used anywhere.
