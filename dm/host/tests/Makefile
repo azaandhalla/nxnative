@@ -790,3 +790,9 @@ coverage:
 	@$(call cov_export,$(B)/cov)
 # loader.c includes the frame step's header (FSTEP_UNIT_OFF, nvn_fstep_target_put)
 $(B)/t_symbols $(B)/t_nro: ../../gfx/nvn/nvn_fstep.h
+.PHONY: checklist
+run: checklist
+checklist: $(B)/t_checklist
+	$(B)/t_checklist
+$(B)/t_checklist: t_checklist.c ../checklist.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_checklist.c
