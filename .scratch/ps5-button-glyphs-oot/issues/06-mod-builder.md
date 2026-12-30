@@ -12,3 +12,12 @@ Work folder (game data, extraction scripts, decoded font, texture lists): `games
 ## Acceptance
 - `dm/tools/tests/test_oot_ps5_glyphs.py`: the spec's Seam 1 checks, end to end through `main()` on the fixture.
 - The host-run `oot-ps5-mod` command builds the real overlay (if the encoder is installed), reporting what it replaced and whether the size table was written.
+
+## Answer
+
+`dm/tools/oot_ps5_glyphs.py` (`--romfs --out [--preview] [--astcenc]`, `main(argv, build=None)`), tested by `dm/tools/tests/test_oot_ps5_glyphs.py` (13 tests, Mac, fixture plus a fake astcenc).
+
+- `Build` holds the build's data: SHA-256 of the four stored (compressed) inputs (dictionary pack, External font, Common bntx, size table), the glyph map and the texture names. Tests pass their own `Build` for the fixture. Hashes were recorded from the v131072 (1.1.1) RomFS image only; no 1.1.3 image is in the build folder, so "identical in 1.1.3" is still the game note's claim, not checked here.
+- Fails closed: hash mismatch or missing file, `replace_glyphs` returning anything but the full glyph map, a texture not replaced, a size-table without an entry for a changed file, a missing encoder (the error names ARM's releases page). Everything is built in memory first; a stale size table in `--out` that this run does not need is removed.
+- Size table: only the font entry rose on the real files (14,856 -> 16,752); the table is written only then. The BNTX is recompressed with plain zstd.
+- The real build computed fully on the Mac (12 glyphs, 10 textures, real astcenc), but the host-run `oot-ps5-mod` job could not create `<NSP folder>/mods` (Operation not permitted for that job's sandbox), so no overlay was written and the determinism and preview checks on the real files are open. Create the `mods` folder (or allow the job to write there) and rerun `oot-ps5-mod`.
