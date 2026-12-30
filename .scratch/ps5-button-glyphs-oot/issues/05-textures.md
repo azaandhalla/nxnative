@@ -1,6 +1,6 @@
 # 05 Texture replacement (ocarina notes, action HUD)
 
-Status: ready-for-agent
+Status: resolved
 Type: task
 Spec: ../spec.md
 Blocked by: 02, 03
@@ -12,3 +12,11 @@ Work folder (game data, extraction scripts, decoded font, texture lists): `games
 ## Acceptance
 - Fixture tests with a fake encoder: the listed textures change, all other BNTX bytes identical; missing encoder → error, no output; deterministic.
 - Preview PNGs (decoded with texture2ddecoder) of the real textures, new beside original, in the work folder's `ps5_glyphs/preview/` once the real encoder is available (note in the ticket if not).
+
+## Answer
+
+`dm/tools/oot_glyph_textures.py` (numpy, Pillow, texture2ddecoder; tests `dm/tools/tests/test_oot_glyph_textures.py`, 18 pass on the Mac).
+
+- `replace_glyph_textures(bntx_bytes, encoder_path_or_None) -> (new bytes, [names replaced])`; `find_astcenc(explicit=None)` (explicit path, else PATH, else the Python's bin; names astcenc, -neon, -avx2, -sse4.1, -sse2); `EncoderError` (names ARM's releases page; raised before any work when an ASTC texture needs it); `preview_sheet(old, new, names, png)`; `PLATE_LABELS`, `MASK_LABELS`; `encode_bc4`, `redraw_plate`, `redraw_mask`.
+- Method: letter = pixels differing from the plate's median fill; painted over by diffusion from the surrounding plate; symbol from `symbol_paths` scaled to the letter's height, strokes grown to the letter's measured weight, drawn in the letter's colour, shrunk if it would leave the plate. ASTC via `astcenc -cs in.png out.astc 4x4 -thorough`.
+- Real encoder: `.venv/bin/astcenc` exists on the Mac and works. Review sheet (original above, new below): `0400486024DEC000-work/ps5_glyphs/preview/textures.png`.
