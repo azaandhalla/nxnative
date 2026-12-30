@@ -573,6 +573,13 @@
 - **Check:** `dm/tools/tests/test_smash_arc.py` covers launch regional files, redirect deduplication, shared-data resolution, invalid shared/redirect/bounds/region rejections, compressed current-table parity, and end-to-end `nro_collect.py` collection. On base game 1.0.0 ([PR #4141](https://github.com/seedds/nxnative/pull/4141), M4 Pro, macOS 27.2.1): rewrote `main`, `subsdk0`, `sdk` and 84 NROs, prepared 27,689/27,689 Mac shaders, and completed a 2:30 match on Mac.
 - **Found on:** [Super Smash Bros. Ultimate](../../dm/games/01006A800016E000/README.md#found-on-this-game), base game 1.0.0.
 
+### UnityPy's native accelerator crashes the tool venv's Python
+
+- **Symptom:** a tool that loads Unity bundles with UnityPy (`bundle_sprites.py`, `engage_ps5_glyphs.py`) ends with a segmentation fault and no traceback while UnityPy parses type trees or object data, with UnityPy 1.26.2 on Python 3.14 (macOS arm64). It happened on synthetic bundles and, intermittently, on some of Engage's message bundles.
+- **Cause:** open. The fault is in UnityPy's C extension `UnityPyBoost`; the same bundles load and give the same results with the extension absent. Not root-caused: no crash report was taken, and whether the fault is in the extension or in its build for Python 3.14 is unknown.
+- **Fix:** a workaround, not a repair. `dm/tools/unitypy_safe.py` makes `UnityPy.UnityPyBoost` fail to import before UnityPy is loaded, so UnityPy uses its pure-Python parser (slower, same results); tools import UnityPy through it. Remove it once the extension is fixed or the cause is found (try a UnityPy release newer than 1.26.2).
+- **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md#found-on-this-game).
+
 ## Diagnostic reports
 
 ### A large log can retain key material after redaction
