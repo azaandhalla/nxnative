@@ -335,8 +335,47 @@ Current: with `DM_HDR=2` (the launcher's HDR: Game's HDR) on an EDR screen the g
 - Current: no host input is missing; Game's HDR shows the game's HDR as the game grades it.
 - Open: brighter outdoor scenes, where more of the picture should pass paper white, are not measured; an iPad, a TV attached to the phone, and an external HDR screen on the Mac; measured frame time and GPU and panel power (`powermetrics` needs root).
 
+## PS5 button prompts (mod)
+
+Status: tool built and run on the real 1.1.1 files, output deterministic (current); in-game validation is open ([Open](#open)).
+
+**What it changes.** A, B, X, Y, L, R, ZL, ZR, +, −, and the two stick presses become PS5 glyphs (Cross, Circle, Square, Triangle, L1, R1, L2, R2, Options, Create, L3, R3) drawn in the game's own art. Nothing else is touched. The glyph shapes come from `dm/tools/ps5_glyphs.py` (`symbol_paths`, shared with [Engage's mod](../0100A6301214E000/README.md#ps5-button-prompts-mod)).
+
+**Where the prompts live (current, 1.1.1 RomFS).**
+
+| What | File | Format |
+|---|---|---|
+| Nearly every prompt, in the UI and in the text of every language | `Font2/Scalable/External.Nin_Ounce_NVN2.bfotf.zs`, private-use code points `E040`-`E047` A B X Y L R ZL ZR, `E04B` / `E04C` + −, `E056` / `E057` stick presses | single-colour CFF outlines tinted by the game; A/B/X/Y are discs with the letter knocked out, L/R/ZL/ZR rounded shapes |
+| Ocarina note display | `OcarinaButtonA/B/X/Y/L/R_00` in `UI/Layout2Archive/Common.Product.100.Nin_Ounce_NVN2.bntx.zs` | ASTC 4x4 sRGB, 93x93, coloured plates |
+| Action-command HUD letters (`DoCommand_00`) | `KeyTexFontA/B/X/Y_00` in the same BNTX | BC4, 64x64 masks |
+
+Left alone: stick movement and direction glyphs (`E050`-`E05F`), D-pad (`E049`, `E060`-`E065`), `E068`, `E06A`, the Zelda Notes icon `E090`, HOME and capture.
+
+**Formats (current).**
+
+- *bfotf wrap.* The font is zstd with dictionary 1 from `Pack/ZsDic.pack.zs`, and the result is an 8-byte header plus an OpenType font XORed with a repeating 4-byte key (recovered from the `OTTO` magic). The tool unwraps, replaces the CFF outlines of the listed code points with fontTools (advance widths and all other glyphs kept, so layout panes sized from metrics stay valid), and re-wraps with the same header and key and recompresses with the same dictionary.
+- *Textures.* `Common.bntx` (244 MB decompressed, plain zstd) holds 878 textures, block-linear with one mip; the ten replaced ones use block height 4 GOBs. The tool deswizzles, redraws the symbol in the letter's colour and weight on the plate, re-encodes (BC4 in the tool; ASTC through `astcenc`) and reswizzles at the same offset and size, so every other byte of the BNTX is unchanged. The GOB order is the one in `oot_formats.py` (recovered from this game's files; round trip checked byte for byte on all ten); the host side is [The Switch 2's order inside a GOB](../../../docs/reference/nvn-objects.md#the-switch-2s-order-inside-a-gob).
+- *Size table.* `System/Resource/ResourceSizeTable.Product.111.Nin_Ounce_NVN2.rsizetable.zs` is `RESTBL` v1: sorted CRC32-of-path entries plus named collision entries, each the file's decompressed size with some slack. The font has only 288 bytes of slack and the new font grows (14,856 to 16,752 bytes in the table), so the tool raises that one entry and writes the table; the textures keep their size and the table is not touched for them. The table is written only when an entry changes.
+- *Versions.* All `UI/` files are byte-identical in 1.1.1 and 1.1.3 (claimed from the file lists, current); the tool's SHA-256 gate holds the 1.1.1 values only, since no 1.1.3 image was available to record them. A 1.1.3 image stops the tool with nothing written until its hashes are added.
+
+**Build the mod.** `dm/tools/oot_ps5_glyphs.py` (fontTools, zstandard, numpy, Pillow, texture2ddecoder; `astcenc` from `brew install astc-encoder` or the tool venv's `bin`):
+
+```
+python3 dm/tools/oot_ps5_glyphs.py --romfs "<NSP folder>/0400486024DEC000_build/extract/v131072/RomFS.img" \
+    --out "<NSP folder>/mods/ps5_glyphs/romfs" --preview <dir> [--astcenc <path>]
+```
+
+It checks the SHA-256 of the four stored inputs (dictionary pack, font, BNTX, size table), requires all 12 glyphs and 10 textures to be replaced, builds everything in memory first and writes nothing on any failure (the missing-encoder error names ARM's releases page). The output is deterministic and holds the three changed files at their RomFS paths (font about 13 KB, BNTX about 65 MB, size table). On the real files: 12 glyphs and 10 textures replaced, two runs gave identical SHA-256. Tests: `dm/tools/tests/test_oot_formats.py`, `test_oot_glyph_font.py`, `test_oot_glyph_textures.py`, `test_oot_ps5_glyphs.py` (synthetic RomFS from `oot_fixture.py`, a fake `astcenc`; no game data), run with `scripts/run_tests.py`.
+
+Pack it with `scripts/build_ipa_from_nsp.py ... --romfs-overlay "<NSP folder>/mods/ps5_glyphs/romfs"`; building without the flag removes the mod. The player page is `mods/ps5_glyphs/README.md` in the NSP folder.
+
+**Buttons by letter must stay on (current).** Same as Engage: the prompts name the PS5 button that is pressed, so `DM_PAD_LETTERS=1` ([services.md](../../../docs/reference/services.md#face-buttons-by-position-not-by-an-xbox-pads-letters)) must be on. The prompts do not follow the connected controller.
+
+**Open.** Controller illustrations on the controls screens (`Controller_*`, `ControllerGuide_*`) still show a Switch controller; redrawing a PS5 pad is separate art work. Whether the game checks font or texture integrity beyond the size table, whether any `.buil` layout sizes icon panes from glyph metrics, and whether the ocarina plate colours come from pane colours rather than the textures are unconfirmed; the in-game check is listed under [Open](#open).
+
 ## Open
 
+- PS5 prompts: not yet run in the game. Check on the Mac (English) with the overlay and "Buttons by letter" on: the title menu, pause menu, a tutorial prompt, the action HUD, an ocarina song and dialogue with an inline button; Cross confirms and Circle backs out. Record the result under [PS5 button prompts (mod)](#ps5-button-prompts-mod).
 - Root cause confirmed on M4 Pro (2026-11-08): [ignored event waits](../../../docs/reference/nvn-objects.md#gpu-event-waits-order-work-across-queues) let lighting consumers run before their producers. The game issues about 25 waits and 19 signals per frame. All 297 complete traced frames submit queue 5's ambient-cache consumer `9e6b00b050e30801` before queue 1's SH producer `21d9f83e6027c565`, despite the explicit dependency. Queue 1 also waits for the CPU frame-ready event after the CPU clears the lighting buffer. At frame 3872 the consumer ran at 0.686 ms, the clear at 0.966–0.968 ms, and the producer at 1.282 ms; its release followed at 4.467 ms. Exposure writer `1bba09ec4bc8ff67` has another event dependency. The native SDK's flush/invalidate functions are no-ops for these coherent pools.
 - The pale outline around Link is produced before fog, bloom and upscaling, by task `efaa4fa6a80ba719`, mesh `066f5daf12e43c71`, fragment `5ad65c0eefd09c7f`. An offline replay matches both 768x432 RGBA16F targets byte for byte. Removing shared-buffer bytes 48–111 makes direct SH lighting agree with the cached ambient lookup (affected-pixel mean RGB error 0.100/0.136/0.218 falls to 0.0034/0.0020/0.0008): the cache lacked the SH contribution available to the later direct draw. Honoring the event dependency removes the outline, confirmed by the player and later captures.
 - A repeating patchy pale layer remained after event ordering was fixed, including with optional attachment discard disabled. [Conditional rendering state lost across queue continuations](../../../docs/reference/rendering.md#conditional-rendering-survives-queue-continuations) caused repeated clears: disabled draws and pending timestamp counter values must survive physical Metal submission boundaries. Fixing both removes the layer in 2,000 asynchronous frames covering a stationary view, loading, camera rotation and movement to the village floor. The loading peak is the normal black-to-scene fade; the camera peak is a foreground branch crossing the view. These bounded samples do not establish every later area is unaffected. Synchronous screenshots wait for the GPU and can hide the original race, so validation uses asynchronous present copies. The rebased delivery subset passes the focused queue, descriptor, continuation, completion, residency and mesh-first-use checks. The current-main shader rebuild and five-game regression are still running at the visual-fix push.
