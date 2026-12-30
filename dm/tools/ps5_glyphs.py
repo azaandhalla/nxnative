@@ -142,10 +142,12 @@ def _text_ops(label, cx, cy, height, width=None):
     return [('line', pts, w) for pts, w in _text_lines(label, cx, cy, height, width)]
 
 
-def _symbol_ops(label: str):
+def _symbol_ops(label: str, stroke: float | None = None):
     """The symbol of a PS5 button (without its plate) as drawing ops in 48-cell units:
-    ('line', polyline, stroke width or None for the default) and ('ring', cx, cy, r_outer, width)."""
-    s = STYLE['stroke']
+    ('line', polyline, stroke width or None for the default) and ('ring', cx, cy, r_outer, width).
+    `stroke` (cell units) replaces the default stroke width everywhere; None keeps the style's."""
+    s = STYLE['stroke'] if stroke is None else stroke
+    d_ = None if stroke is None else stroke       # the width of "default" lines
     if label == 'Cross':
         d = 6.2
         return [('line', [(24 - d, 24 - d), (24 + d, 24 + d)], s * 1.2),
@@ -154,22 +156,31 @@ def _symbol_ops(label: str):
         return [('ring', 24, 24, 7.6, s)]
     if label == 'Square':
         h = 6.8
-        return [('line', [(24 - h, 24 - h), (24 + h, 24 - h), (24 + h, 24 + h), (24 - h, 24 + h), (24 - h, 24 - h)], None)]
+        return [('line', [(24 - h, 24 - h), (24 + h, 24 - h), (24 + h, 24 + h), (24 - h, 24 + h), (24 - h, 24 - h)], d_)]
     if label == 'Triangle':
         w, top, bot = 8.2, 24 - 8.0, 24 + 6.0
-        return [('line', [(24, top), (24 + w, bot), (24 - w, bot), (24, top)], None)]
+        return [('line', [(24, top), (24 + w, bot), (24 - w, bot), (24, top)], d_)]
     if label == 'Options':
-        return [('line', [(17, 24 + dy), (31, 24 + dy)], None) for dy in (-5.0, 0.0, 5.0)]
+        return [('line', [(17, 24 + dy), (31, 24 + dy)], d_) for dy in (-5.0, 0.0, 5.0)]
     if label == 'Create':
-        return [('line', [(18.5, 23), (24, 17.5), (29.5, 23)], None),
-                ('line', [(24, 17.5), (24, 28.5)], None),
-                ('line', [(17.5, 29.5), (17.5, 32), (30.5, 32), (30.5, 29.5)], None)]
+        return [('line', [(18.5, 23), (24, 17.5), (29.5, 23)], d_),
+                ('line', [(24, 17.5), (24, 28.5)], d_),
+                ('line', [(17.5, 29.5), (17.5, 32), (30.5, 32), (30.5, 29.5)], d_)]
     if label in ('L3', 'R3'):
-        return _text_ops(label, 24, 24, 11.5)
+        return _text_ops(label, 24, 24, 11.5, d_)
     if label in ('L1', 'R1', 'L2', 'R2'):
         y0, y1 = _shoulder_span(label)[:2]
-        return _text_ops(label, 24, (y0 + y1) / 2 + (1.5 if label.endswith('2') else 0.5), 12)
+        return _text_ops(label, 24, (y0 + y1) / 2 + (1.5 if label.endswith('2') else 0.5), 12, d_)
     raise KeyError(f'no PS5 symbol {label!r}; known: {SYMBOL_LABELS}')
+
+
+def symbol_ops(label: str, stroke: float | None = None) -> list[tuple]:
+    """The symbol of `label` as strokes in 48-cell units (y down): ('line', [(x, y), ...], width) with
+    round caps and joins, and ('ring', cx, cy, r_outer, width). The same ops the renderer draws and
+    symbol_paths turns into contours, with every width spelled out; for a host that builds its own outline."""
+    s = STYLE['stroke'] if stroke is None else stroke
+    return [(op[0], op[1], s if op[2] is None else op[2]) if op[0] == 'line' else op
+            for op in _symbol_ops(label, stroke)]
 
 
 def _circle(cx, cy, r):
@@ -195,13 +206,14 @@ def _stroke_contours(pts, width):
     return [c if _area(c) > 0 else c[::-1] for c in out]
 
 
-def symbol_paths(label: str) -> list[list[tuple[float, float]]]:
+def symbol_paths(label: str, stroke: float | None = None) -> list[list[tuple[float, float]]]:
     """The symbol of `label` (one of SYMBOL_LABELS) as closed contours in unit coordinates: x and y
     run 0..1 across the 48-pixel cell, y down. FILL_RULE is 'nonzero': strokes are overlapping
     contours of one winding, and the hole of the Circle ring is a contour of the opposite winding.
-    Independent of Pillow; pure data, so each call returns fresh lists."""
+    `stroke` is the stroke width in 48-cell units (default: the style's), for a host that needs
+    heavier or lighter symbols. Independent of Pillow; pure data, so each call returns fresh lists."""
     contours = []
-    for op in _symbol_ops(label):
+    for op in _symbol_ops(label, stroke):
         if op[0] == 'line':
             contours.extend(_stroke_contours(op[1], STYLE['stroke'] if op[2] is None else op[2]))
         else:
