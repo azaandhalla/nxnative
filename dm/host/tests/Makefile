@@ -469,7 +469,7 @@ $(B)/t_account_save: t_account_save.c t_fs_stub.c ../hle_account.c ../hle_accoun
 run: $(B)/t_home_quit $(B)/t_home_quit_mac
 $(B)/t_home_quit: t_home_quit.c ../home_quit.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_home_quit.c
-$(B)/t_home_quit_mac: t_home_quit_mac.m ../home_quit_mac.h | $(B)
+$(B)/t_home_quit_mac: t_home_quit_mac.m | $(B)
 	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -I.. -o $@ t_home_quit_mac.m -framework Cocoa -framework QuartzCore
 run: $(B)/t_err_dialog_mac
 $(B)/t_err_dialog_mac: t_err_dialog_mac.m ../err_dialog_mac.h ../modal_alert_mac.h ../front_mac_input.h | $(B)
@@ -796,3 +796,13 @@ checklist: $(B)/t_checklist
 	$(B)/t_checklist
 $(B)/t_checklist: t_checklist.c ../checklist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_checklist.c
+
+.PHONY: checklistmac
+run: checklistmac
+checklistmac: $(B)/t_checklist_mac
+	$(B)/t_checklist_mac
+$(B)/t_checklist_mac: t_checklist_mac.m ../checklist_mac.h ../checklist.h | $(B)
+	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -I.. -o $@ t_checklist_mac.m -framework Cocoa -framework QuartzCore
+.PHONY: checklistmaccapture
+checklistmaccapture: $(B)/t_checklist_mac
+	DM_CHECKLIST_CAPTURE="/Users/azaandhalla/Developer/workspace/nxnative/games/The Legend of Zelda Ocarina of Time [NUP]/0400486024DEC000-work/checklist/views" $(B)/t_checklist_mac
