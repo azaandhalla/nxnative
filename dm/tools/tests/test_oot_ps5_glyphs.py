@@ -28,7 +28,7 @@ from test_oot_glyph_textures import FAKE, FAKE_PY   # noqa: E402
 
 GLYPHS = {0xE040: 'Cross', 0xE041: 'Circle', 0xE044: 'L1', 0xE04B: 'Options'}
 TEXTURES = ('OcarinaButtonA_00', 'OcarinaButtonB_00', 'KeyTexFontA_00')
-INPUTS = (fx.PACK, fx.FONT, fx.BNTX, fx.TABLE)
+INPUTS = (fx.PACK, fx.FONT, fx.BNTX, fx.BLARC, fx.TABLE)
 
 
 def tree(root: Path) -> dict[str, bytes]:
@@ -81,7 +81,7 @@ class ModBuilderTest(unittest.TestCase):
     def test_listed_glyphs_and_textures_change_and_nothing_else(self):
         code, out, err = self.go()
         self.assertEqual((code, err), (0, ''), out)
-        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.TABLE]))   # same paths as the RomFS; the font grew
+        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.BLARC, fx.TABLE]))   # same paths as the RomFS; the font grew
         _, otf = of.bfotf_unwrap(self.decoded(fx.FONT))
         for cp in GLYPHS:
             self.assertNotEqual(outline(otf, cp), outline(self.fx.font_otf, cp), hex(cp))
@@ -104,11 +104,12 @@ class ModBuilderTest(unittest.TestCase):
         for n in TEXTURES:
             self.assertIn(f'texture {n}', out)
         self.assertIn('size table: written', out)
+        self.assertIn('relaid out the action HUD diamond: DoCommand_00.buil (4 copies)', out)
 
     def test_size_table_raises_only_the_font_entry_keeping_its_overhead(self):
         code, out, _ = self.go()
         self.assertEqual(code, 0, out)
-        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.TABLE]))
+        self.assertEqual(sorted(tree(self.out)), sorted([fx.FONT, fx.BNTX, fx.BLARC, fx.TABLE]))
         font = self.decoded(fx.FONT)
         old, new = of.Restbl(self.fx.table), of.Restbl(self.decoded(fx.TABLE))
         self.assertGreater(len(font), len(self.fx.font_wrapped))
@@ -118,8 +119,9 @@ class ModBuilderTest(unittest.TestCase):
         self.assertEqual(new.name_len, old.name_len)
         self.assertEqual(len(old.crc) + len(old.names), len(new.crc) + len(new.names))
         diff = [(a, b) for a, b in zip(old.crc + old.names, new.crc + new.names) if a != b]
-        self.assertEqual(len(diff), 1)
+        self.assertEqual(len(diff), 1)       # the font's; the blarc keeps its size, so its entry is not touched
         self.assertIn(f'raised {fx.FONT[:-3]}', out)
+        self.assertEqual(new.get(fx.BLARC), old.get(fx.BLARC))
 
     def test_checksum_mismatch_refuses_and_writes_nothing(self):
         for rel in INPUTS:
@@ -163,6 +165,46 @@ class ModBuilderTest(unittest.TestCase):
         self.assertIn('size table', err)
         self.assertEqual(tree(self.out), {})
 
+    def test_a_size_table_without_the_blarc_entry_fails_closed(self):
+        sizes = dict(self.fx.sizes)
+        del sizes[fx.BLARC[:-3]]
+        (self.romfs / fx.TABLE).write_bytes(fx.zs(fx.restbl(sizes)))
+        self.spec = make_build(self.romfs)
+        code, _, err = self.go()
+        self.assertNotEqual(code, 0)
+        self.assertIn(fx.BLARC, err)
+        self.assertEqual(tree(self.out), {})
+
+    def test_the_action_diamond_is_in_playstation_order_in_the_output(self):
+        code, out, err = self.go()
+        self.assertEqual((code, err), (0, ''), out)
+        new = self.decoded(fx.BLARC)
+        self.assertEqual(len(new), len(self.fx.blarc))
+        copies = of.sarc_members(new, opg.glyph_layout.LAYOUT)
+        self.assertEqual(len(copies), 4)
+        want = opg.glyph_layout.relayout_docommand(fx.docommand_buil())
+        for off, size in copies:
+            self.assertEqual(new[off:off + size], want)
+        for g, slots in opg.glyph_layout.diamond(want).items():       # Cross bottom, Circle right, Square left, Triangle top
+            for letter, p in slots.items():
+                self.assertEqual((round(p[0]), round(p[1])), {'A': (0, -80), 'B': (80, 0), 'X': (-80, 0), 'Y': (0, 80)}[letter])
+
+    def test_a_layout_that_is_not_the_switch_one_fails_closed(self):
+        blarc = fx.common_blarc(fx.set_pane_word(fx.docommand_buil(), 'N_BtnA_00', 7, 0))
+        (self.romfs / fx.BLARC).write_bytes(fx.zs(blarc, 1))
+        self.spec = make_build(self.romfs)
+        code, _, err = self.go()
+        self.assertNotEqual(code, 0)
+        self.assertIn('N_BtnA_00', err)
+        self.assertEqual(tree(self.out), {})
+
+    def test_without_the_layout_pass_the_blarc_is_not_read_or_written(self):
+        self.spec = dataclasses.replace(self.spec, relayout=False)
+        (self.romfs / fx.BLARC).unlink()
+        code, out, err = self.go()
+        self.assertEqual((code, err), (0, ''), out)
+        self.assertNotIn(fx.BLARC, tree(self.out))
+
     def test_missing_encoder_is_a_clear_error_and_writes_nothing(self):
         code, _, err = self.run_main('--romfs', self.romfs, '--out', self.out, '--astcenc', self.tmp / 'nope')
         self.assertNotEqual(code, 0)
@@ -190,7 +232,7 @@ class ModBuilderTest(unittest.TestCase):
         prev = self.tmp / 'prev'
         code, _, _ = self.go(None, '--preview', prev)
         self.assertEqual(code, 0)
-        self.assertEqual(sorted(p.name for p in prev.iterdir()), ['font_preview.png', 'textures.png'])
+        self.assertEqual(sorted(p.name for p in prev.iterdir()), ['action_hud_layout.png', 'font_preview.png', 'textures.png'])
 
     def test_a_preview_that_fails_leaves_no_overlay(self):
         blocked = self.tmp / 'prev'

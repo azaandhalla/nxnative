@@ -3,6 +3,8 @@
 Everything here is bytes in, bytes out; nothing touches game data on its own.
 
     RomFS(path)                      read files from a RomFS folder or a RomFS.img (read, exists)
+    sarc_files(sarc)                 members of a SARC by name (the last of a repeated name)
+    sarc_members / sarc_replace      every member of a repeated name; replaced in place by a same-length function
     load_dicts(pack_zs)              {dictionary ID: dictionary} from Pack/ZsDic.pack.zs
     zs_decompress(data, dicts)       zstd frame, dictionary chosen by the frame's ID
     zs_compress(data, dicts, id=0)   same, with dictionary `id` (0: none); level ZS_LEVEL
@@ -87,6 +89,38 @@ def sarc_files(d: bytes) -> dict[str, bytes]:
         no = (no & 0xffffff) * 4 + names0
         out[d[no:d.index(b'\0', no)].decode()] = d[data_off + s:data_off + eo]
     return out
+
+
+def sarc_members(d: bytes, name: str) -> list[tuple[int, int]]:
+    """(offset, size) of every member of the SARC called `name` (the game's UI archives hold each layout
+    several times under one name: 4 copies in Common), in table order."""
+    if d[:4] != b'SARC': raise FormatError('not a SARC')
+    e = '<' if d[6:8] == b'\xff\xfe' else '>'
+    hl, = struct.unpack_from(e + 'H', d, 4)
+    data_off, = struct.unpack_from(e + 'I', d, 0xc)
+    if d[hl:hl + 4] != b'SFAT': raise FormatError('SARC without SFAT')
+    cnt, = struct.unpack_from(e + 'H', d, hl + 6)
+    names0 = hl + 12 + 16 * cnt + 8
+    out = []
+    for i in range(cnt):
+        _, no, s, eo = struct.unpack_from(e + 'IIII', d, hl + 12 + 16 * i)
+        no = (no & 0xffffff) * 4 + names0
+        if d[no:d.index(b'\0', no)].decode() == name: out.append((data_off + s, eo - s))
+    return out
+
+
+def sarc_replace(d: bytes, name: str, fn) -> tuple[bytes, int]:
+    """The SARC with every member called `name` replaced in place by fn(member bytes), which must return as
+    many bytes as it got (offsets, sizes and every other byte stay).  Returns (SARC, members replaced);
+    a name that is not there is an error."""
+    members = sarc_members(d, name)
+    if not members: raise FormatError(f'{name}: not in the SARC')
+    out = bytearray(d)
+    for off, size in members:
+        new = fn(bytes(d[off:off + size]))
+        if len(new) != size: raise FormatError(f'{name}: the SARC member is {size} bytes, not {len(new)}')
+        out[off:off + size] = new
+    return bytes(out), len(members)
 
 
 def _zstd():

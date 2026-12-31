@@ -7,7 +7,10 @@ HUD letter masks, redrawn inside the decompressed Common BNTX.
 `OcarinaButtonA/B/X/Y/L/R_00` (ASTC 4x4 sRGB, 93x93) keep their plate and colours: the letter (the part that
 differs from the plate fill) is painted over with the plate's own colour, then the PS5 symbol (Cross, Circle,
 Square, Triangle, L1, R1) is drawn in the letter's colour at the letter's height and stroke weight.
-`KeyTexFontA/B/X/Y_00` (BC4 64x64 white-letter masks) get the symbol mask the same way.  Same formats, sizes
+`KeyTexFontA/B/X/Y_00` (BC4 64x64 white-letter masks) get the symbol mask the same way.  Each symbol is
+supersampled 8x and then blurred, only if needed, to the edge softness of the letter it replaces (edge_softness:
+the originals' edges climb over 0.9-1.1 px, a bare box-filtered symbol over 0.85-0.95, so on screen, magnified,
+the new edges looked slightly crisper and stepped).  Same formats, sizes
 and offsets, so the BNTX size does not change.  BC4 is encoded here; ASTC goes through ARM's `astcenc`
 (find_astcenc).  Without an encoder, nothing is produced (EncoderError).
 
@@ -15,6 +18,7 @@ Needs numpy, Pillow and texture2ddecoder (the tool venv); ps5_glyphs.symbol_path
 """
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 import shutil
@@ -140,6 +144,39 @@ def stroke_width(cov: np.ndarray) -> float:
     gy, gx = np.gradient(cov.astype(np.float64))
     edge = float(np.hypot(gx, gy).sum())
     return 2 * float(cov.sum()) / edge if edge > 0 else 1.0
+
+
+def edge_softness(cov: np.ndarray) -> float:
+    """Width in pixels over which an antialiased coverage image climbs from 10% to 90% across its edges
+    (band area over 0.8 x total variation, the length of the edges).  The game's own letters measure 0.9-1.1
+    on its masks and plates; a plain box-filtered symbol 0.85-0.95, a little crisper."""
+    v = cov.astype(np.float64)
+    gy, gx = np.gradient(v)
+    edge = float(np.hypot(gx, gy).sum())
+    return float(((v > 0.1) & (v < 0.9)).sum()) / (0.8 * edge) if edge > 0 else 0.0
+
+
+def _blur(cov: np.ndarray, sigma: float) -> np.ndarray:
+    if sigma <= 0: return cov
+    r = max(1, int(math.ceil(3 * sigma)))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    out = np.pad(cov, r, mode='edge')
+    out = sum(k[i] * out[:, i:i + cov.shape[1]] for i in range(2 * r + 1))
+    out = sum(k[i] * out[i:i + cov.shape[0], :] for i in range(2 * r + 1))
+    return out
+
+
+def match_softness(cov: np.ndarray, target: float) -> np.ndarray:
+    """`cov` blurred just enough that its edge_softness reaches `target` (never sharpened, never blurred past
+    a 0.6 px sigma), so a redrawn symbol is antialiased like the letter it replaces."""
+    if edge_softness(cov) >= target: return cov
+    lo, hi = 0.0, 0.6
+    for _ in range(12):
+        mid = (lo + hi) / 2
+        if edge_softness(_blur(cov, mid)) < target: lo = mid
+        else: hi = mid
+    return _blur(cov, hi)
 
 
 def _bbox(cov: np.ndarray, thr: float = 0.5):
@@ -271,7 +308,7 @@ def redraw_plate(rgba: np.ndarray, label: str) -> np.ndarray:
     region = _dilate(cov > 0.02)
     base = _inpaint(rgb, region)
     allowed = ~_dilate(~(a >= 250), 2)
-    sym = _draw_symbol(label, a.shape, cov, allowed)
+    sym = match_softness(_draw_symbol(label, a.shape, cov, allowed), edge_softness(cov))
     out = rgb.copy()
     out[region] = base[region]
     out = out * (1 - sym[..., None]) + ink_rgb * sym[..., None]
@@ -289,7 +326,7 @@ def redraw_mask(mask: np.ndarray, label: str) -> np.ndarray:
     h, w = mask.shape
     allowed = np.zeros(mask.shape, dtype=bool)
     allowed[1:-1, 1:-1] = True
-    sym = _draw_symbol(label, mask.shape, cov, allowed, measured=True)
+    sym = match_softness(_draw_symbol(label, mask.shape, cov, allowed, measured=True), edge_softness(cov))
     return np.clip(np.round(sym * 255), 0, 255).astype(np.uint8)
 
 

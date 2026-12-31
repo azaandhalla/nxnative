@@ -201,6 +201,31 @@ class MaskTest(unittest.TestCase):
                 got = gt.stroke_width(cov)
                 self.assertLessEqual(abs(got - want_w), 0.12 * want_w + 0.25, (label, w, got, want_w))
 
+    def test_symbols_are_antialiased_like_the_letter_they_replace(self):
+        # a letter whose edges are softer than a box-filtered symbol's: the symbol gets blurred to the letter's softness
+        ss = 8
+        im = Image.new('L', (64 * ss, 64 * ss), 0)
+        ImageDraw.Draw(im).rectangle((int(29.5 * ss), int(18.5 * ss), int(35.5 * ss) - 1, int(46.5 * ss) - 1), fill=255)
+        soft = np.asarray(gt._blur(np.asarray(im.reduce(ss), dtype=np.float64), 0.45))
+        want = gt.edge_softness(soft / 255.0)
+        for label in ('Cross', 'Circle', 'Square', 'Triangle'):
+            out = gt.redraw_mask(np.clip(soft, 0, 255).astype(np.uint8), label)
+            got = gt.edge_softness(out / 255.0)
+            self.assertGreaterEqual(got, want - 0.12, (label, got, want))     # not crisper than the letter
+            self.assertLessEqual(got, want + 0.6, (label, got, want))         # and not much softer (thin strokes overshoot the measure)
+            self.assertGreaterEqual(got, gt.edge_softness(gt._symbol_coverage(label, (64, 64), 28, 6, 32, 32)) - 0.01)
+
+    def test_match_softness_never_sharpens(self):
+        cov = np.zeros((32, 32))
+        cov[8:24, 8:24] = 1
+        cov = gt._blur(cov, 1.0)
+        self.assertIs(gt.match_softness(cov, 0.5), cov)
+        sharp = np.zeros((32, 32))
+        sharp[8:24, 8:24] = 1
+        out = gt.match_softness(sharp, 1.5)
+        self.assertGreater(gt.edge_softness(out), 1.2)
+        self.assertAlmostEqual(float(out.sum()), float(sharp.sum()), delta=1.0)
+
     def test_all_four_face_symbols(self):
         for label in ('Cross', 'Circle', 'Square', 'Triangle'):
             out = gt.redraw_mask(self.mask(), label)
