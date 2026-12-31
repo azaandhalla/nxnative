@@ -12,7 +12,10 @@ Inputs (nothing of them is stored in the repository except what this tool derive
   * the 1.1.1 RomFS: the Banc files of those two dungeons, whose actor hashes are the ids of their chests and silver rupees, and GameDataList,
     whose treasure-box struct (hash 0xce0c4dfe: MurmurHash3 of a chest's decimal placement id -> the Bool hash of its "opened" flag) gives every
     chest its rule `flag 0x<hash>`, and which every flag and count of the table must exist in as a Bool or an Int (every file read must have
-    the SHA-256 it had in 1.1.1);
+    the SHA-256 it had in 1.1.1), and the Static and Dynamic Banc map files of the scenes holding heart pieces, Big Poes, bean spots and Fairy
+    Thoughts (`MAP_PINS`, each pinned the same way): a heart piece's `HeartPieceAnchor` actor gives its rule (the flag named by its
+    `HeartPieceAnchor_GameDataPath` parameter, else `collected <id>` of the heart piece it links to, else its linked chest's flag), a Big Poe's
+    `PoeBig_IsCleared` and a bean spot's `DiveInsectGameData` parameter name their flags, and an `HrlField_Note_NN` actor gives `HaveReadHrlField_NoteNN`;
   * the research result files of the checklist work (`--notes`): `flag_rules.tsv` (the rule of each entry whose Zelda Notes id is shared or
     not a number), `extra_chests.tsv` (the dungeon chests Zelda Notes lacks) and `spot_names.tsv` (names that tell duplicates apart).
 
@@ -54,6 +57,13 @@ INCLUDED = ('Gold Skulltulas', 'Heart Pieces', 'Heart Containers', 'Silver Rupee
             'Other Treasure', 'Tools & Quest Items', 'Capacity & Upgrades', 'Weapons', 'Equipment & Tools', 'Armor & Shields', 'Shields', 'Masks',
             'Bottles', 'Spells', 'Ocarina Songs', 'Fairy Thoughts', 'Business Scrubs', 'Big Poes', 'Cows', 'Magic Bean Spots', 'Minigames')
 CHEST_CATEGORIES = INCLUDED
+# the categories whose rule comes from the entry's actor in the map files, and the actor each kind of entry is
+MAP_CATEGORIES = ('Heart Pieces', 'Big Poes', 'Magic Bean Spots', 'Fairy Thoughts')
+ANCHOR = 'HeartPieceAnchor'
+ANCHOR_PATH = 'HeartPieceAnchor_GameDataPath'       # the anchor's Dynamic parameter naming the flag of its heart piece (the path's last component)
+POE_FLAG = 'PoeBig_IsCleared'
+BEAN_FLAG = 'DiveInsectGameData'
+RULE_SOURCES = ('chest struct', 'anchor flag', 'anchor link', 'actor parameter', 'actor name', 'collected table', 'named flag')
 # what the checklist lists but cannot tick, by category: the reason is the table's `none` text and the report's; and what it leaves out, with why
 UNTRACKED = {'Business Scrubs': 'the game keeps a record per scrub but which one means bought is not known',
              'Minigames': 'the game records only that the facility is open, not the prize won'}
@@ -69,7 +79,7 @@ class ToolError(RuntimeError):
 
 
 def _banc(scene: str, kind: str) -> str:
-    return f'Banc/{scene}/{scene}_{kind}.bcett.byml.zs'
+    return f'Banc/{scene.split("_")[0]}/{scene}_{kind}.bcett.byml.zs'
 
 
 @dataclass(frozen=True)
@@ -78,8 +88,109 @@ class Build:
     zn_commit: str                  # a commit id or its prefix (at least 7 characters)
     hc_commit: str                  # the commit origin/nightly must be at
     romfs_hashes: dict[str, str]    # every RomFS file read -> SHA-256 of the file as stored (compressed)
+    map_scenes: tuple[str, ...] = ()    # the scenes (Banc folders) whose Static and Dynamic files give the rules of heart pieces, Big Poes, bean spots and Fairy Thoughts
     exceptions: dict[str, str] = field(default_factory=dict)      # Zelda Notes marker id -> why it cannot be ticked (shown without a tick, not counted)
     community_icons: dict[str, str] = field(default_factory=dict)  # category -> a PNG of Hero's Chronicle at its pinned commit, the category's icon where the game has none
+
+
+MAP_PINS = {      # scene -> SHA-256 of its Static and of its Dynamic Banc file as stored (the scenes that hold the entries of MAP_CATEGORIES, with their Adult / Child twins)
+    'BottomOfTheWell': (
+        '72f311d735d54d4aeefdb0c3b8095a9f26d5b7504e151ecce0569db80e738280',
+        '29bb4f6dce1d4a99f47128e25b14c96427a54362e161bec2662fe770c89c72d8'),
+    'DeathMountainCrater_Adult': (
+        'fe55388f505ba9e16cce21e748a0f684b5c6d181289b8b31a41768650d6f3d89',
+        'aa92dd228f74ca9b2cf11cf5fa95bff50b8cdd27802538164bd4be9605062b69'),
+    'DeathMountainCrater_Child': (
+        '5dfce425917a46e6610776f38b32ea41a221825d87427dca5f757afead0a93ad',
+        'ee1db1da17a2e27a4575dfcf1590ed7ef23c16960f7a96218a0e6904024a64f2'),
+    'DeathMountainTrail_Adult': (
+        'bfd0fcfbb26bc9461d3b31b4825791de63f075a7427a7de1ae199bf1a6ac8c17',
+        'dbae9452f1ad03b5b7cb319056a6af3b454f1c82afaf7aec5331241c7d8b230d'),
+    'DeathMountainTrail_Child': (
+        '71256fb47486c60c7a8b5e655213e48d25458a1abc218764e8e6bdad837328bc',
+        'ee39e9e6d06fdcd76600f67cfcde026146da7495457aac7608b88968cbdc5bbd'),
+    'DesertColossus_Adult': (
+        'f819af51e71344fba55e39713d5fe314be7c9ab47aa6f9da209f54a77baf5d3a',
+        '18bb2152cda36b29c59c0cf27c42a91ea28ae3d019366f08062c01f2e989cddb'),
+    'DesertColossus_Child': (
+        '128ba04e40af0c41c031512df9641a7c1fe039f58ab95b75d7aa2f90c50c43c3',
+        '2c2dbc6907d38490131065f52779bc0b6d94130545d1964ad79ac1c67748abed'),
+    'FireTemple': (
+        '4f31711e0d708386f36b567a2df91d7c642b2d778ac2f1e7cdcd1fc14def0e81',
+        'a3303135ce0fb0c14be00eefd9725388f50e774811ecaba97be08f42cc49a91e'),
+    'ForestTemple': (
+        '17efca1e536c5b96f8946b668531dcd4fa6d0028f2d8052af676332e10f2d9e8',
+        'cb3b0442470427046c5a47dbac5347ac5e89f67581e0e2744326acb2a72f2d74'),
+    'GerudoFortress_Adult': (
+        '3c4be6efc19ae063632c43ca70ac1bc314b5a2f3bb2418bdf8a7459519e11a2a',
+        'dd13a9fc1861e24b4a1124aff0a5ff69474f28c499aa33ec3a21b95270aeb5f8'),
+    'GerudoValley_Adult': (
+        'def6548b1b1939dc64bdf7be99076947feb53e6e98cc57699bee1ab94ee5e30f',
+        'ad5c91b4b688cfce073bb22388e5b3889caed4386e18735f249049daa266fc0f'),
+    'GerudoValley_Child': (
+        '5607b9788547dc99850708066182efae213bf25348656a783f256e378fa19679',
+        'df046d1849369e1a8234b01ceb1d6d435e880de879743cb6266f1082a47be9f2'),
+    'GoronCity_Child': (
+        'b152e0a4b3a75f14fe4b9c7de40072ea947b5ec04e62bdb872c335bfb80196e2',
+        'b184fb5b5be3f7150d4d960daf37d933055ab2eba4a5981e4a5e5461a140e263'),
+    'Graveyard_Adult': (
+        '42f60b5695eb6b4615e7de4aee842ba836fdfd3d14bd00cb2b0245de09e11280',
+        '259ac8192271010375bbe4e886837d4f8d47cb64af065fdf395820fb1233b6b5'),
+    'Graveyard_Child': (
+        '548ab2521b54062b04c3b85e93b3cc338e940e8e340f75f42308eaf5a4acbf79',
+        '7c6e13c7c9540a9e47732f676b36dc3429313bbc87c8ba23de67eb4f6d6e4dc4'),
+    'HyruleField_Adult': (
+        '7de30a3fc8f5cf19d17ebc6310b72e2b1508f030f2990a544022529740b4802c',
+        'e00483fcbcc71911b6d9260b079e5eb26b2408f005e4bdb2d7b610c40fab4557'),
+    'HyruleField_Child': (
+        '0d423073dd50bed456b06c7a0421cd98044800c8c577b7052e9a266e3bf28b4f',
+        'fd1fa8f63e67ee3f51c9381640a01f77a0e6946ed351dc19d9e37399faccb5f3'),
+    'IceCavern': (
+        '1d6fcf6479b82b02dbb91dc54c03380df861ffd2529b9568cf8b2a2ef84c7b31',
+        '6f3182672c221607e56ff3cfbde507fb8762b651a7654ed36f5421e6cdd81eb0'),
+    'KakarikoVillage_Adult': (
+        'e84946a15321a8876bd71cf83040e94c75529a22d348b8611aacbeb9a95a20a6',
+        '840d6f888acd319b178d248d104e4e1cfd91285b5f14515519b42420652d56bb'),
+    'KakarikoVillage_Adult_Alternative': (
+        'a8dc00dced8d2e4ffd11815f5ef1bd54943f6cb2c32a8f356e31a51e5a4b2748',
+        'ee6669b3e24fd05fe053c184cc2f3cfe889e3bd3c15f9b1f441b95aaf9548516'),
+    'KakarikoVillage_Child': (
+        '166fbb2abebde992cf0e1345e4b4a06c109e4d5ac228abb1785dc5de3b720dde',
+        'bbbbccd14a84d679da113f8a69720ac40c3fcfbfdd78824467ccf073a7e365bb'),
+    'KokiriForest_Adult': (
+        '8f055ded716b20e103e48c62c166196d8fcc8ad71012fc94aecd3390c3e9f2fd',
+        '4583326f65c9ec07e9e49f9cae493461be8dd3b1b09329441816b9afac92582f'),
+    'KokiriForest_Child': (
+        '008869c0349bce0ac82378391e8bd79b5e9862c481bf4fe2816d9212ff9d291b',
+        'd5e4c39658ae2a6fdc722ea0531d52e5022bf7505a22dfcef351293d8443662a'),
+    'LostWood_Adult': (
+        '5e415ea7611fc7fa31eb1360a2f813cbdf5e1ca4c14391d0e2d3cf86301025e1',
+        '3d28a183d0ca790556906c2766d2ed1a90a6921d8c6902c9a041d6917e09c35d'),
+    'LostWood_Child': (
+        '5cdb3934979554aca0074245784afe8459860aed0b8cc8821b341ef7d3592592',
+        '4a48258d6d5f359234f83742a1d571adf0c9cc500f3cdd23e8e8e94fd094e843'),
+    'Market_Child': (
+        '5ed751f63083964aafa1c47b9b48e999ffcca598691a8ba9e1bbf379e26e06b5',
+        'aaeb05fa4da70fa308f2bafb38f04624ed19891d03f52d927c0053b9540311d0'),
+    'ShadowTemple': (
+        'a4233f8731ec01ef3e16cb18f1f4df66bdf802d939a1698141941963a67d1587',
+        '58b72dd295dcadd43062bb02206ccc69be81d5e122c713014cfc0c2867c7a2e6'),
+    'WaterTemple': (
+        '7defc8b0e7d4b1fb187ce892037fa829d7d5d02e1b8a37456fbd3a59ac26d80c',
+        '1747e059412828cdb1aa2ae61bf941b703607871082901e0188aaf69674531a7'),
+    'ZoraDomain_Child': (
+        'a416be4ac87217262a8c95ff7aec65326f04945ff1f1799d9e836a68698cd1d6',
+        'fa0cfda21d64bf11ea8a7aa7bd43a91d5d31e66a3cecdf48ddddcb7b3a2230a1'),
+    'ZoraFountain_Adult': (
+        '631e5a178fc54bcddbf6c42305649d9f3b4daf3fe19c9316614a81e1458c22b0',
+        'fc3dfdd426a7139c591a32867e8ac1a39188dd141f28bfac6d97f0463bc0bdbd'),
+    'ZoraRiver_Adult': (
+        'f1e56fd6a2c367fbc0a7cdaba858c3713227dcb6661026ce792ee55f2671e635',
+        'eb58e1ca46a27425d686d8b330b259df50f86625a6ba3d5f5d101209999a3f65'),
+    'ZoraRiver_Child': (
+        '9a7e799f2fef2acbc476712bfc77be523cc92fb82d806245e4b21ec0b5b91676',
+        '6c247924577350732f793fd7927bce1c3b0c19ff0f08d6822e81bba8e372e726'),
+}
 
 
 BUILD = Build(
@@ -93,7 +204,9 @@ BUILD = Build(
         _banc('GerudoTrainingGround', 'Dynamic'): 'ce31d06105455d661d9e2d6aa74c78b2f0d5a116749fef44656108806eb18749',
         _banc('InsideGanonCastle', 'Static'): 'a664c0fa9b171b80b7ddae98a0f46e1653c05106c6fb8ab7e3bf3789bfbedfaf',
         _banc('InsideGanonCastle', 'Dynamic'): '12b9c4ff3995e8af682833d344712d35746267a73f3c26c5913cb387b4347fc1',
+        **{_banc(sc, k): h for sc, hs in MAP_PINS.items() for k, h in zip(('Static', 'Dynamic'), hs)},
     },
+    map_scenes=tuple(MAP_PINS),
     exceptions={},
     # the game has no picture for these (oot_checklist_assets.py has its own for the others); Zelda Notes' SVGs of the same things are not used: nothing here rasterizes them
     # (Hero's Chronicle's poe.png and scrub.png are on its stable branch only, not at the pinned nightly commit)
@@ -286,8 +399,56 @@ def banc_actors(files: dict[str, bytes], dicts: dict[int, bytes], scene: str) ->
         if rel not in files: raise ToolError(f'{rel} is not among the pinned files of the build')
         doc = oot_byml.parse(of.zs_decompress(files[rel], dicts))
         for a in doc.get('Actors', []):
-            out.append({'gyaml': a['Gyaml'], 'hash': a['Hash'], 'kind': kind})
+            out.append({'gyaml': a['Gyaml'], 'hash': a['Hash'], 'kind': kind, 'scene': scene, 'dynamic': a.get('Dynamic') or {},
+                        'links': [l['Dst'] for l in a.get('Links') or [] if isinstance(l, dict) and 'Dst' in l]})
     return out
+
+
+class MapIndex:
+    """The actors of the map scenes by placement id, and the rule each category's actor gives its entry."""
+
+    def __init__(self, actors: dict[str, list[dict]], gd: GameData):
+        self.gd = gd
+        self.by_hash: dict[int, list[dict]] = {}
+        for acts in actors.values():
+            for a in acts: self.by_hash.setdefault(a['hash'], []).append(a)
+
+    def rule(self, cat: str, placement: int, what: str) -> tuple[str, str]:
+        """(rule, source) of the entry whose placement id is `placement`; a placement in several scenes (Adult and Child) must give one rule."""
+        acts = self.by_hash.get(placement)
+        if not acts: raise ToolError(f'{what}: placement {placement} is in none of the map files of the build')
+        got = {self.one(cat, a, f'{what}: placement {placement} in {a["scene"]}') for a in acts}
+        if len(got) > 1: raise ToolError(f'{what}: placement {placement} gives different rules in its scenes: {sorted(got)}')
+        return got.pop()
+
+    def one(self, cat: str, a: dict, what: str) -> tuple[str, str]:
+        gd, g, dyn = self.gd, a['gyaml'], a['dynamic']
+        if cat == 'Heart Pieces':
+            if g != ANCHOR: raise ToolError(f'{what} is a {g}, not a {ANCHOR}')
+            if ANCHOR_PATH in dyn:
+                return gd.check(check_rule(f'flag {str(dyn[ANCHOR_PATH]).rsplit("/", 1)[-1]}', what), what), 'anchor flag'
+            dst = [d for l in a['links'] for d in self.by_hash.get(l, [])]
+            # a link to the heart piece (any non-chest `...Heart_Piece` actor) gives its placement; failing that, a link to a chest gives the chest's flag; other links (areas, anchors) say nothing
+            piece = [d for d in dst if not d['gyaml'].startswith('Obj_TBox') and 'Heart_Piece' in d['gyaml']]
+            if piece: return f'collected {piece[0]["hash"]}', 'anchor link'
+            chest = [d for d in dst if d['gyaml'].startswith('Obj_TBox')]
+            if chest:
+                rule = gd.chest_flag(chest[0]['hash'], what)
+                if not rule: raise ToolError(f'{what}: its chest {chest[0]["hash"]} has no member in the treasure-box struct 0x{CHEST_STRUCT:08x}')
+                return rule, 'anchor link'
+            raise ToolError(f'{what} has no {ANCHOR_PATH} and no link to a heart piece or a chest')
+        if cat == 'Big Poes':
+            if g != 'Enemy_Poe_Big': raise ToolError(f'{what} is a {g}, not an Enemy_Poe_Big')
+            return self.param(dyn, POE_FLAG, what), 'actor parameter'
+        if cat == 'Magic Bean Spots':
+            return self.param(dyn, BEAN_FLAG, what), 'actor parameter'
+        m = re.fullmatch(r'HrlField_Note_(\d\d)', g)
+        if not m: raise ToolError(f'{what} is a {g}, not an HrlField_Note_NN')
+        return self.gd.check(f'flag HaveReadHrlField_Note{m.group(1)}', what), 'actor name'
+
+    def param(self, dyn: dict, key: str, what: str) -> str:
+        if not isinstance(dyn.get(key), str): raise ToolError(f'{what} has no {key} parameter')
+        return self.gd.check(check_rule(f'flag {dyn[key]}', what), what)
 
 
 # ---- the table ----------------------------------------------------------------------------------------------
@@ -315,6 +476,7 @@ def build_table(a, build: Build) -> Result:
     dicts = of.load_dicts(romfs_files[PACK])
     actors = {s: banc_actors(romfs_files, dicts, s) for s in EXTRA_SCENES}
     gd = GameData(oot_byml.parse(of.zs_decompress(romfs_files[GDL], dicts)))
+    mapx = MapIndex({s: banc_actors(romfs_files, dicts, s) for s in build.map_scenes}, gd)
 
     # categories: the included names in Zelda Notes' menu order (the smallest menu order of equal names)
     order: dict[str, tuple] = {}
@@ -367,6 +529,7 @@ def build_table(a, build: Build) -> Result:
                 raise ToolError(f'marker {m["id"]} ({name}) has a unique id and needs no rule, but flag_rules.tsv or the exception list has one')
             rule = gd.chest_flag(g, f'marker {m["id"]} ({name})')
             src = 'chest struct' if rule else 'collected table'
+            if not rule and cat_name[m['cat']] in MAP_CATEGORIES: rule, src = mapx.rule(cat_name[m['cat']], g, f'marker {m["id"]} ({name})')
             rule = rule or f'collected {g}'
         elif m['id'] in flag and m['id'] in build.exceptions:
             raise ToolError(f'marker {m["id"]} ({name}) is both ruled and an exception')
@@ -470,6 +633,7 @@ def build_table(a, build: Build) -> Result:
         '# Ocarina of Time 1.1.1 collectibles checklist (generated by dm/tools/oot_checklist.py; do not edit).',
         f'# Sources: Zelda Notes {zn} (data/markers.json, data/categories.json, SCENE_TO_AREA); Hero\'s Chronicle {NIGHTLY} {hc} (data/lines.tsv silver rupee rows);',
         '# the 1.1.1 RomFS (Banc files of Gerudo Training Ground and Inside Ganon\'s Castle; GameDataList sha256 ' + gdl_sha + ': the chests\' flags and the check of every flag);',
+        f'# the Static and Dynamic map files of {len(build.map_scenes)} scenes ({", ".join(build.map_scenes)}): the rules of heart pieces, Big Poes, bean spots and Fairy Thoughts;',
         '# notes of the checklist research (flag rules, dungeon chests, spot names).',
         '# Both sources are MIT licensed: their notices are in checklist_NOTICES.txt.',
         '# Columns: id, area, category, name, rule (grammar: dm/host/checklist.h). Sorted by area (scene order), category (Zelda Notes menu order), name.',
@@ -488,8 +652,11 @@ def build_table(a, build: Build) -> Result:
     rep = [f'oot_checklist: {build.name}', f'sources: zelda-notes {zn[:12]}, heros-chronicle {NIGHTLY} {hc[:12]}']
     for c in sorted(cats, key=lambda c: order[c]): rep.append(f'{c} {cats[c]}')
     rep.append(f'total {sum(cats.values())}')
-    src = {k: sum(1 for e in entries if e.src == k) for k in ('chest struct', 'collected table', 'named flag')}
+    src = {k: sum(1 for e in entries if e.src == k) for k in RULE_SOURCES}
     rep.append('rule sources: ' + ', '.join(f'{k} {v}' for k, v in src.items()))
+    for c in MAP_CATEGORIES:
+        per = {k: sum(1 for e in entries if e.cat == c and e.src == k) for k in RULE_SOURCES}
+        if any(per.values()): rep.append(f'rule sources {c}: ' + ', '.join(f'{k} {v}' for k, v in per.items() if v))
     rep.append(f'flag rules {src["named flag"]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
     rep.append(f'extra chests {sum(1 for e in entries if e.kind == "chest")}')
     rep.append(f'extra silver rupees {sum(1 for e in entries if e.kind == "silver")}')

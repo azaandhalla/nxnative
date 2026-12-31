@@ -72,11 +72,11 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(t['zn:1001'][1:4], ['Kokiri Forest', 'Gold Skulltulas', 'Gold Skulltula - Tree'])
         self.assertNotIn('zn:1007', t)      # a gossip stone
         self.assertNotIn('zn:1008', t)      # a shop
-        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 14)      # the cow is dropped; the scrub and the minigame stay, untracked
+        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 19)      # the cow is dropped; the scrub and the minigame stay, untracked
 
     def test_rows_are_sorted_by_area_then_category_menu_order_and_equal_category_names_merge(self):
         r = rows(self.table())
-        cats = ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']
+        cats = ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Fairy Thoughts', 'Big Poes', 'Magic Bean Spots', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']
         areas = []
         for x in r:
             if x[1] not in areas: areas.append(x[1])
@@ -87,7 +87,7 @@ class BuilderTest(unittest.TestCase):
         seen = []
         for x in r:
             if x[2] not in seen: seen.append(x[2])
-        self.assertEqual(seen, ['Gold Skulltulas', 'Heart Pieces', 'Other Treasure', 'Business Scrubs', 'Weapons', 'Minigames', 'Capacity & Upgrades', 'Ocarina Songs', 'Silver Rupees', 'Boss Keys', 'Small Keys'])
+        self.assertEqual(seen, ['Gold Skulltulas', 'Heart Pieces', 'Fairy Thoughts', 'Big Poes', 'Magic Bean Spots', 'Other Treasure', 'Business Scrubs', 'Weapons', 'Minigames', 'Capacity & Upgrades', 'Ocarina Songs', 'Silver Rupees', 'Boss Keys', 'Small Keys'])
         self.assertEqual(sorted(seen), sorted(cats))      # "Weapons" of both Zelda Notes categories is one
 
     def test_scene_rows_carry_the_scene_to_area_map(self):
@@ -100,7 +100,7 @@ class BuilderTest(unittest.TestCase):
     def test_category_rows_give_the_sidebar_order_of_zelda_notes_menu_not_of_first_appearance(self):
         text = self.table()
         cats = [l.split('\t')[1:] for l in text.splitlines() if l.startswith('#category\t')]
-        self.assertEqual(cats, [[c] for c in ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']])
+        self.assertEqual(cats, [[c] for c in ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Fairy Thoughts', 'Big Poes', 'Magic Bean Spots', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']])
         seen = []
         for x in rows(text):
             if x[2] not in seen: seen.append(x[2])
@@ -159,7 +159,7 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(t['zn:1003'][4], 'flag 0xa0000003')
         self.assertEqual(t['zn:1011'][4], 'flag 0xa0000011')          # a chest in another category
         self.assertEqual(t['zn:1001'][4], 'collected 1000000000000000001')      # a Skulltula is not in the struct: the collected table
-        self.assertEqual(t['zn:1002'][4], 'collected 1000000000000000002')
+        self.assertEqual(t['zn:1002'][4], 'flag HeartGrotto_IsGet')         # a heart piece: from its anchor's flag path (see the map-file tests)
 
     def test_a_chest_whose_id_is_shared_and_ruled_by_hand_as_collected_ticks_from_its_chest_flag_too(self):
         self.assertEqual(self.by_id()['zn:1017'][4], 'flag 0xa0000017')
@@ -242,6 +242,116 @@ class BuilderTest(unittest.TestCase):
             self.w.write_notes(flag=self.flag_rows(rule))
             code, out, err = self.go()
             self.assertEqual(code, 1, rule)
+
+    # ---- the map files: heart pieces, Big Poes, bean spots, Fairy Thoughts
+
+    def map_world(self, edit=None, gdl=None):
+        """Rewrite the field scenes' Banc files after `edit(actors)` (actors: scene -> kind -> [(hash, gyaml, dynamic, links)]) and pin the new files."""
+        import copy
+        acts = copy.deepcopy(fx.MAP_ACTORS)
+        if edit: edit(acts)
+        self.w.write_romfs(map_actors=acts, gdl=gdl)
+        self.w.build = self.rehash()
+        return self.w.build
+
+    def fails(self, build, *words):
+        code, out, err = self.go(build)
+        self.assertEqual(code, 1, out)
+        for w in words: self.assertIn(w, err)
+        self.assertFalse(self.out.exists() or self.notices.exists())
+
+    def test_a_heart_piece_with_a_flag_path_ticks_from_the_flag_named_by_the_last_component(self):
+        self.assertEqual(self.by_id()['zn:1002'][4], 'flag HeartGrotto_IsGet')
+
+    def test_a_heart_piece_linked_to_a_placement_is_collected_by_that_placements_id(self):
+        self.assertEqual(self.by_id()['zn:1019'][4], 'collected 7001')
+
+    def test_a_heart_piece_linked_to_a_chest_ticks_from_the_chests_flag(self):
+        self.assertEqual(self.by_id()['zn:1020'][4], 'flag 0xa0000011')
+
+    def test_an_anchor_with_neither_a_path_nor_a_link_it_can_resolve_fails(self):
+        def edit(a):
+            for sc in a.values():
+                sc['Static'] = [(h, g, d, [] if h == 1000000000000000019 else l) for h, g, d, l in sc['Static']]
+        self.fails(self.map_world(edit), '1000000000000000019', 'Piece of Heart - Rock')
+
+    def test_an_anchor_linked_to_something_that_is_not_a_placement_or_a_chest_fails(self):
+        def edit(a):
+            a['Field_Adult']['Static'] = [(h, g, d, [(7002, 'Reference')] if h == 1000000000000000019 else l) for h, g, d, l in a['Field_Adult']['Static']]
+        self.fails(self.map_world(edit), '1000000000000000019')
+
+    def test_an_anchor_linked_to_a_chest_the_struct_lacks_fails(self):
+        gdl = fx.gdl_doc({k: v for k, v in fx.CHEST_FLAGS.items() if k != 1000000000000000011})
+        self.fails(self.map_world(gdl=gdl), '1000000000000000011')
+
+    def test_an_anchor_path_naming_no_bool_of_gamedatalist_fails(self):
+        gdl = fx.gdl_doc(bools=[n for n in fx.FLAG_NAMES if n != fx.FLAG_PATH])
+        self.fails(self.map_world(gdl=gdl), fx.FLAG_PATH)
+
+    def test_a_big_poe_ticks_from_its_cleared_flag_and_a_bean_spot_from_its_dive_insect_flag(self):
+        t = self.by_id()
+        self.assertEqual(t['zn:1021'][4], 'flag Field_Defeat_BigPoe_01')
+        self.assertEqual(t['zn:1022'][4], 'flag Gimmick_MagicBeanSoil_Field')      # also in the Child scene: the same placement twice
+
+    def test_a_poe_or_bean_spot_without_its_parameter_fails(self):
+        def edit(a):
+            a['Field_Adult']['Static'] = [(h, g, {} if g == 'Enemy_Poe_Big' else d, l) for h, g, d, l in a['Field_Adult']['Static']]
+        self.fails(self.map_world(edit), 'PoeBig_IsCleared')
+        def edit2(a):
+            for sc in a.values():
+                sc['Static'] = [(h, g, {} if g.startswith('Obj_SmallFarm') else d, l) for h, g, d, l in sc['Static']]
+        self.fails(self.map_world(edit2), 'DiveInsectGameData')
+
+    def test_a_fairy_thought_ticks_from_the_have_read_flag_of_its_actor_number(self):
+        self.assertEqual(self.by_id()['zn:1023'][4], 'flag HaveReadHrlField_Note03')
+
+    def test_a_fairy_thought_whose_flag_gamedatalist_lacks_fails(self):
+        gdl = fx.gdl_doc(bools=[n for n in fx.FLAG_NAMES if n != fx.NOTE_FLAG])
+        self.fails(self.map_world(gdl=gdl), fx.NOTE_FLAG)
+
+    def test_an_entry_whose_actor_is_in_no_map_file_fails(self):
+        def edit(a):
+            for sc in a.values():
+                sc['Static'] = [x for x in sc['Static'] if x[0] != 1000000000000000023]
+        self.fails(self.map_world(edit), '1000000000000000023', 'Fairy Thought')
+
+    def test_an_entry_whose_actor_is_not_the_kind_its_category_needs_fails(self):
+        def edit(a):
+            a['Field_Adult']['Static'] = [(h, 'Enemy_Poe_Small' if g == 'Enemy_Poe_Big' else g, d, l) for h, g, d, l in a['Field_Adult']['Static']]
+        self.fails(self.map_world(edit), 'Enemy_Poe_Small')
+
+    def test_a_placement_that_two_scenes_resolve_differently_fails(self):
+        def edit(a):
+            a['Field_Child']['Static'] = [(h, g, {'DiveInsectGameData': fx.FLAG_PATH} if g.startswith('Obj_SmallFarm') else d, l) for h, g, d, l in a['Field_Child']['Static']]
+        self.fails(self.map_world(edit), '1000000000000000022')
+
+    def test_an_anchor_may_link_to_a_placement_of_another_scene(self):
+        def edit(a):
+            a['Field_Child']['Static'] = [x for x in a['Field_Child']['Static'] if x[0] != 7001]
+            a['Field_Child']['Dynamic'] = [(7001, 'Obj_Heart_Piece', {}, [])]
+        self.assertEqual(self.by_id(self.map_world(edit))['zn:1019'][4], 'collected 7001')
+
+    def test_a_changed_map_file_is_refused_and_nothing_is_written(self):
+        rel = fx.banc_path('Field_Adult', 'Static')
+        b = dataclasses.replace(self.w.build, romfs_hashes={**self.w.build.romfs_hashes, rel: '0' * 64})
+        self.fails(b, 'Field_Adult_Static')
+
+    def test_a_pinned_map_scene_whose_file_is_missing_is_refused(self):
+        (self.w.romfs / fx.banc_path('Field_Child', 'Dynamic')).unlink()
+        self.fails(self.w.build, 'Field_Child_Dynamic')
+
+    def test_the_report_counts_each_rule_source_per_map_category(self):
+        code, out, err = self.go()
+        self.assertEqual(code, 0, err)
+        self.assertIn('rule sources Heart Pieces: anchor flag 1, anchor link 2', out)
+        self.assertIn('rule sources Big Poes: actor parameter 1', out)
+        self.assertIn('rule sources Magic Bean Spots: actor parameter 1', out)
+        self.assertIn('rule sources Fairy Thoughts: actor name 1', out)
+
+    def test_the_header_names_the_map_scenes_it_read(self):
+        head = '\n'.join(l for l in self.table().splitlines() if l.startswith('#') and not l.startswith('#scene'))
+        self.assertIn('Field_Adult', head)
+        self.assertIn('Field_Child', head)
 
     # ---- dropped and untracked
 
@@ -367,10 +477,10 @@ class BuilderTest(unittest.TestCase):
         self.table()
         d = self.out.parent / 'checklist_icons'
         self.assertEqual((d / 'silver_rupees.png').read_bytes(), b'SILVER')
-        self.assertFalse((d / 'big_poes.png').exists())         # no Big Poes entry in the fixture
+        self.assertEqual((d / 'big_poes.png').read_bytes(), b'POE')
         import hashlib
         row = [l.split('\t') for l in (d / 'checklist_icons.tsv').read_text().splitlines() if l and not l.startswith('#')]
-        self.assertEqual(row, [['Silver Rupees', 'silver_rupees.png', hashlib.sha256(b'SILVER').hexdigest(), 'icons/silver.png']])
+        self.assertEqual(row, [['Silver Rupees', 'silver_rupees.png', hashlib.sha256(b'SILVER').hexdigest(), 'icons/silver.png'], ['Big Poes', 'big_poes.png', hashlib.sha256(b'POE').hexdigest(), 'icons/poe.png']])
 
     def test_the_report_names_the_community_icons(self):
         code, out, err = self.go()
@@ -409,10 +519,10 @@ class BuilderTest(unittest.TestCase):
     def test_the_report_has_the_counts_the_maintainer_needs(self):
         code, out, err = self.go()
         self.assertEqual(code, 0)
-        self.assertIn('total 19', out)
+        self.assertIn('total 24', out)
         self.assertIn('Gold Skulltulas 1', out)
         self.assertIn('Silver Rupees 5', out)           # 2 from zelda-notes, 3 from the two dungeons
-        self.assertIn('rule sources: chest struct 9, collected table 8, named flag 2', out)
+        self.assertIn('rule sources: chest struct 9, anchor flag 1, anchor link 2, actor parameter 2, actor name 1, collected table 7, named flag 2', out)
         self.assertIn('flag rules 2', out)              # entries ticked from game-data flags (the research file's rules)
         self.assertIn('extra chests 4', out)
         self.assertIn('extra silver rupees 3', out)

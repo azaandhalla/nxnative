@@ -44,7 +44,7 @@ def mm3(text: str) -> int:
 
 
 def banc_path(scene: str, kind: str) -> str:
-    return f'Banc/{scene}/{scene}_{kind}.bcett.byml.zs'
+    return f'Banc/{scene.split("_")[0]}/{scene}_{kind}.bcett.byml.zs'
 
 
 class U64(int):
@@ -152,6 +152,9 @@ CATEGORIES = [
     ('64043', '64040', 'Gossip Stones', 17, 'OoT_GossipStone'),
     ('64044', '64040', 'Cows', 20, 'OoT_Cow'),
     ('64045', '64040', 'Business Scrubs', 36, 'OoT_Scrub'),
+    ('64047', '64040', 'Fairy Thoughts', 18, 'OoT_Fairy'),
+    ('64048', '64040', 'Big Poes', 19, 'OoT_Poe'),
+    ('64049', '64040', 'Magic Bean Spots', 21, 'OoT_Bean'),
     ('64046', '64040', 'Minigames', 37, 'OoT_Minigame'),
     ('64061', '64060', 'Weapons', 22, 'BotW_Weapons'),
     ('64064', '64060', 'Capacity & Upgrades', 25, 'General_Bottle'),
@@ -177,6 +180,11 @@ MARKERS = [
     ('1016', '64046', 'Market', 'Fishing Pond', '1000000000000000006'),          # id shared with a shop marker, and a flag rule: still untracked
     ('1017', '64021', 'Market', 'Chest - Shared Id', '1000000000000000017'),       # a chest whose id Zelda Notes also gave a shop marker: it has a rule in flag_rules.tsv
     ('1018', '64031', 'Market', 'Another Shop', '1000000000000000017'),
+    ('1019', '64002', 'Hyrule Field', 'Piece of Heart - Rock', '1000000000000000019'),        # anchors of the field scene (MAP_ACTORS): 1002 has a flag path, 1019 links a placement, 1020 a chest
+    ('1020', '64002', 'Hyrule Field', 'Piece of Heart - Chest', '1000000000000000020'),
+    ('1021', '64048', 'Hyrule Field', 'Big Poe - Road', '1000000000000000021'),
+    ('1022', '64049', 'Hyrule Field', 'Magic Bean Spot', '1000000000000000022'),
+    ('1023', '64047', 'Hyrule Field', 'Fairy Thought', '1000000000000000023'),
 ]
 INDEX_MJS = """export const SCENE_TO_AREA = {
   KokiriForest: 'Kokiri Forest',
@@ -203,9 +211,25 @@ IGC_CHESTS = [(4001, 'Obj_TBox_A_03_NoBake')]
 IGC_SILVER = [5001, 5002]
 
 # placement id -> the hash of its chest's "opened" flag (the treasure-box struct); the Bool names the flag-rule rows use
+MAP_SCENES = ('Field_Adult', 'Field_Child')
+# the actors of the map scenes' Banc files: scene -> kind -> [(hash, gyaml, dynamic, links)]; a placement that is in both scenes is the same actor twice (as the game's Adult and Child scenes)
+FLAG_PATH, POE_FLAG, BEAN_FLAG, NOTE_FLAG = 'HeartGrotto_IsGet', 'Field_Defeat_BigPoe_01', 'Gimmick_MagicBeanSoil_Field', 'HaveReadHrlField_Note03'
+MAP_ACTORS = {
+    'Field_Adult': {'Static': [
+        (1000000000000000002, 'HeartPieceAnchor', {'HeartPieceAnchor_GameDataPath': 'Field/Heart/' + FLAG_PATH}, []),
+        (1000000000000000019, 'HeartPieceAnchor', {}, [(7001, 'Reference')]),
+        (7001, 'Obj_Heart_Piece', {}, []),
+        (1000000000000000020, 'HeartPieceAnchor', {}, [(1000000000000000011, 'Reference')]),
+        (1000000000000000021, 'Enemy_Poe_Big', {'PoeBig_IsCleared': POE_FLAG}, []),
+        (1000000000000000022, 'Obj_SmallFarm_A_01', {'DiveInsectGameData': BEAN_FLAG}, []),
+        (1000000000000000023, 'HrlField_Note_03', {}, [(7002, 'Reference')])],
+     'Dynamic': [(1000000000000000011, 'Obj_TBox_A_02', {}, []), (7002, 'NaviAnchorAction1', {}, [])]},
+    'Field_Child': {'Static': [(1000000000000000022, 'Obj_SmallFarm_A_01', {'DiveInsectGameData': BEAN_FLAG}, []),
+                              (1000000000000000019, 'HeartPieceAnchor', {}, [(7001, 'Reference')]), (7001, 'Obj_Heart_Piece', {}, [])], 'Dynamic': []},
+}
 CHEST_FLAGS = {1000000000000000003: 0xa0000003, 1000000000000000004: 0xa0000004, 1000000000000000005: 0xa0000005, 1000000000000000011: 0xa0000011, 1000000000000000017: 0xa0000017,
                2001: 0xa0002001, 2002: 0xa0002002, 2003: 0xa0002003, 4001: 0xa0004001}
-FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow']
+FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow', FLAG_PATH, POE_FLAG, BEAN_FLAG, NOTE_FLAG]
 INT_NAMES = ['Rupee_Count']
 
 
@@ -277,7 +301,7 @@ class World:
         self.build = Build(
             name='fixture', zn_commit=self.zn_sha, hc_commit=self.hc_sha,
             romfs_hashes={rel: hashlib.sha256((self.romfs / rel).read_bytes()).hexdigest() for rel in self.romfs_files()},
-            exceptions={}, community_icons={'Silver Rupees': 'icons/silver.png', 'Big Poes': 'icons/poe.png'})
+            exceptions={}, map_scenes=MAP_SCENES, community_icons={'Silver Rupees': 'icons/silver.png', 'Big Poes': 'icons/poe.png'})
 
     def write_notes(self, flag=FLAG_ROWS, chests=CHEST_ROWS, spots=SPOT_ROWS):
         (self.notes / 'flag_rules.tsv').write_text(tsv(FLAG_HEAD, flag))
@@ -285,9 +309,9 @@ class World:
         (self.notes / 'spot_names.tsv').write_text(tsv(SPOT_HEAD, spots))
 
     def romfs_files(self):
-        return [PACK, GDL] + [banc_path(s, k) for s in SCENES for k in ('Static', 'Dynamic')]
+        return [PACK, GDL] + [banc_path(s, k) for s in SCENES + MAP_SCENES for k in ('Static', 'Dynamic')]
 
-    def write_romfs(self, gtg_silver=GTG_SILVER, gdl=None):
+    def write_romfs(self, gtg_silver=GTG_SILVER, gdl=None, map_actors=None):
         d = fx.dicts()
         files = {PACK: fx.zs(fx.sarc({'zs.zsdic': d[1], 'bcett.byml.zsdic': d[3]}))}
         docs = {('GerudoTrainingGround', 'Static'): GTG_CHESTS[:1], ('GerudoTrainingGround', 'Dynamic'): GTG_CHESTS[1:],
@@ -296,6 +320,11 @@ class World:
         silver = {('GerudoTrainingGround', 'Static'): gtg_silver, ('InsideGanonCastle', 'Static'): IGC_SILVER}
         for (s, k), chests in docs.items():
             files[banc_path(s, k)] = fx.zs(byml({'Actors': actors([(h, g) for h, g in chests], silver.get((s, k), [])), 'Version': 7}, self.big), 3)
+        for scene, kinds in (map_actors or MAP_ACTORS).items():
+            for kind, acts in kinds.items():
+                files[banc_path(scene, kind)] = fx.zs(byml({'Actors': [dict(Gyaml=g, Hash=U64(h), Name='', Translate=[0.0, 0.0, 0.0], **({'Dynamic': dyn} if dyn else {}),
+                                                                      **({'Links': [dict(Dst=U64(d), Gyaml='Reference', Name=n, Src=U64(h)) for d, n in links]} if links else {}))
+                                                           for h, g, dyn, links in acts], 'Version': 7}, self.big), 3)
         for rel, data in files.items():
             p = self.romfs / rel
             p.parent.mkdir(parents=True, exist_ok=True)
