@@ -1,6 +1,6 @@
-// The checklist's Mac views (checklist_mac.h), built offscreen without a game, a window or a controller from a synthetic table: the tab bar's five labels and its
-// highlight, the page's texts, counts and ticks, the selection styling, Hide collected, and the mouse and scroll actions on the page model, at a small and a TV-sized
-// window. DM_CHECKLIST_CAPTURE=<folder> also writes PNGs of both (over a stand-in picture) for review.
+// The checklist's Mac view (checklist_mac.h), built offscreen without a game, a window or a controller from a synthetic table: the page's texts, counts and ticks, the
+// here / region list / region columns, the selection styling, Hide collected, and the mouse and scroll actions on the page model, at a small and a TV-sized window.
+// DM_CHECKLIST_CAPTURE=<folder> also writes PNGs (over a stand-in picture) for review.
 #import "../checklist_mac.h"
 #include <stdio.h>
 
@@ -81,7 +81,7 @@ static void model(Model *m, int area) {
     m->state = (signed char *)malloc((size_t)m->t.n);
     ck_reader r = { 0, rd_collected, 0, 0, 0 };
     ck_eval(&m->t, &r, m->state);
-    ck_page_init(&m->p, &m->t, m->state, area, 8);
+    ck_page_init(&m->p, &m->t, m->state, area, -1, 8);
 }
 static void model_free(Model *m) { ck_page_free(&m->p); ck_free(&m->t); free(m->state); }
 
@@ -89,27 +89,6 @@ int main(void) {
     @autoreleasepool {
         [NSApplication sharedApplication];
         NSRect small = NSMakeRect(0, 0, 1280, 720), tv = NSMakeRect(0, 0, 1920, 1080);
-
-        // ---- the tab bar
-        for (NSValue *sz in @[[NSValue valueWithRect:small], [NSValue valueWithRect:tv]]) {
-            NSRect r = sz.rectValue;
-            NSRect bar = NSMakeRect(0, 0, r.size.width, 64 * r.size.height / 720);
-            NSView *tb = ck_tabbar_view(bar, 3, nil);
-            [tb layoutSubtreeIfNeeded];
-            NSArray<NSString *> *want = @[@"Collection", @"Equipment", @"Items", @"Checklist", @"System"];
-            NSMutableArray<NSTextField *> *labels = [NSMutableArray new];
-            for (NSView *v in tb.subviews) if ([v isKindOfClass:NSTextField.class]) [labels addObject:(NSTextField *)v];
-            CHECK(labels.count == 5, "five tab labels");
-            for (NSUInteger i = 0; i < labels.count && i < 5; i++) {
-                CHECK([labels[i].stringValue isEqualToString:want[i]], "labels in the game's order with Checklist before System");
-                if (i) CHECK(NSMinX(labels[i].frame) >= NSMaxX(labels[i - 1].frame), "labels do not overlap, left to right");
-                CHECK(NSContainsRect(tb.bounds, labels[i].frame), "a label is inside the bar");
-                CHECK(near(labels[i].textColor, BRASS) == (i == 3), "only the selected label is brass");
-            }
-            NSView *none = ck_tabbar_view(bar, -1, nil); [none layoutSubtreeIfNeeded];
-            int brass = 0; for (NSView *v in none.subviews) if ([v isKindOfClass:NSTextField.class]) brass += near(((NSTextField *)v).textColor, BRASS);
-            CHECK(brass == 0, "no selected label when -1");
-        }
 
         // ---- the page at both sizes
         for (NSValue *sz in @[[NSValue valueWithRect:small], [NSValue valueWithRect:tv]]) {
@@ -129,6 +108,9 @@ int main(void) {
             CHECK(has(t, @"Kakariko Village") && has(t, @"5 / 14"), "the opening area's heading with its count (ids 14..27, done 15,18,21,24,27)");
             CHECK(has(t, @"Item 14") && has(t, @"Item 15"), "entries of the opening area");
             CHECK(has(t, @"Kakariko Village · Gamma") && has(t, @"Not collected"), "the top panel: the selected entry's area, category and state");
+            CHECK(has(t, @"YOU ARE HERE") && has(t, @"OTHER REGIONS") && has(t, @"HIGHLIGHTED REGION"), "the three column captions");
+            CHECK(labelled(v, @"region", @"Hyrule Field") && labelled(v, @"region", @"Lon Lon Ranch") && !labelled(v, @"region", @"Kakariko Village"), "the region list: the other areas");
+            CHECK(has(t, @"Item 00") && !has(t, @"Item 28"), "the highlighted region (the first, Hyrule Field) is listed in the third column");
             NSMutableArray<NSString *> *bad = [NSMutableArray new]; all_inside(v, v, bad);
             CHECK(bad.count == 0, bad.count ? bad.firstObject.UTF8String : "every view is inside the page");
             NSArray<NSView *> *side = views(v, @"sidebar"), *cols = views(v, @"column");
@@ -156,7 +138,7 @@ int main(void) {
                 NSArray<NSString *> *t2 = texts(v);
                 CHECK(has(t2, @"Item 01") && !has(t2, @"Item 02"), "only the chosen category's entries are listed");
                 NSArray<NSView *> *ch = views(v, @"chosen");
-                CHECK(ch.count == 1 && near(((CkBox *)ch[0]).fill, 0x65 / 255., 0x4b / 255., 0x26 / 255., 1), "the chosen filter: #654b26");
+                CHECK(ch.count == 2 && near(((CkBox *)ch[0]).fill, 0x65 / 255., 0x4b / 255., 0x26 / 255., 1), "the chosen filter and the highlighted region: #654b26");
             }
             // Hide collected: the callback runs and done rows go
             __block int hid = -1;
@@ -174,19 +156,29 @@ int main(void) {
             NSView *all = labelled(v, @"side-row", @"All");
             if (all) click_on(v, all);
             CHECK(m.p.cat == -1, "All chooses every category");
+            // a click on a region highlights it and fills the third column
+            NSView *llr = labelled(v, @"region", @"Lon Lon Ranch");
+            if (llr) {
+                click_on(v, llr);
+                CHECK(m.p.focus == 2 && m.p.region == 2, "a click on a region highlights it");
+                CHECK(has(texts(v), @"Item 28") && !has(texts(v), @"Item 00"), "the third column follows");
+                CHECK(has(texts(v), @"4 of 13 collected · All"), "the top panel names the region and its counts");
+                [v key:CK_UP];
+                CHECK(m.p.region == 0 && has(texts(v), @"Item 00"), "Up in the list highlights the region above");
+            }
             // a click on an entry puts the cursor there, in its column
             NSView *row3 = labelled(v, @"row", @"Item 03");
             CHECK(row3 != nil, "entry rows are found");
             if (row3) {
                 click_on(v, row3);
-                CHECK(m.p.focus == 1 && ck_page_selected(&m.p) == 3, "a click on an entry selects it");
+                CHECK(m.p.focus == 3 && ck_page_selected(&m.p) == 3, "a click on an entry selects it");
                 CHECK(has(texts(v), @"Collected") && has(texts(v), @"Hyrule Field · Delta"), "the top panel follows the cursor");
             }
             // the wheel over a column moves the cursor and scrolls the list
             NSRect c0 = in_root(views(v, @"column")[0], v);
             [v scrollBy:-30 at:NSMakePoint(NSMidX(c0), NSMidY(c0))];
             CHECK(m.p.focus == 1 && m.p.scroll[0] > 0, "the wheel scrolls the column under it");
-            CHECK(!has(texts(v), @"Item 00"), "the first row has scrolled out");
+            CHECK(!has(texts(v), @"Item 14"), "the first row has scrolled out");
             [v scrollBy:30 at:NSMakePoint(NSMidX(c0), NSMidY(c0))];
             CHECK(m.p.scroll[0] == 0, "and back");
             [v key:CK_RIGHT];
@@ -202,18 +194,18 @@ int main(void) {
                 CkPageView *pw = [[CkPageView alloc] initWithFrame:r table:&m3.t state:m3.state page:&m3.p icons:icons font:nil];
                 [pw key:CK_LEFT]; [pw key:CK_DOWN]; [pw key:CK_DOWN]; [pw key:CK_ACCEPT]; [pw key:CK_RIGHT];
                 capture(pw, r.size, dir, [NSString stringWithFormat:@"checklist-page-beta-%d.png", (int)r.size.height]);
-                NSSize bs = NSMakeSize(r.size.width, 64 * r.size.height / 720);
-                capture(ck_tabbar_view(NSMakeRect(0, 0, bs.width, bs.height), 3, nil), bs, dir, [NSString stringWithFormat:@"checklist-tabbar-%d.png", (int)r.size.height]);
                 model_free(&m2); model_free(&m3);
             }
             model_free(&m);
         }
 
-        // ---- without a font or icons the page still builds (system fallback, text only), with the focus in the sidebar
+        // ---- without a font or icons the page still builds (system fallback, text only); with here unknown it opens in the region list
         { Model m; model(&m, -1);
           CkPageView *v = [[CkPageView alloc] initWithFrame:small table:&m.t state:m.state page:&m.p icons:nil font:nil];
           CHECK(views(v, @"icon").count == 0 && has(texts(v), @"Alpha"), "no icons: text only");
-          CHECK(views(v, @"selected").count == 0, "with the focus in the sidebar no entry row is selected");
+          CHECK(m.p.focus == 2 && ck_page_selected(&m.p) == -1 && has(texts(v), @"The game has not said where you are"), "here unknown: the region list has the focus, and the first column says so");
+          CHECK(labelled(v, @"region", @"Kakariko Village") != nil, "every area is in the list");
+          CHECK(![v key:CK_BACK], "B in the list is not the page's: the caller closes the overlay");
           model_free(&m); }
     }
     printf("t_checklist_mac: %d checks, %d failed\n", checks, fails);

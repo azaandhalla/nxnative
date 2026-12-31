@@ -1,4 +1,4 @@
-// The collectibles checklist core (checklist.h): the table parser, MurmurHash3, rules over a fake reader, counts, the page model and the pause-menu tab decisions
+// The collectibles checklist core (checklist.h): the table parser, MurmurHash3, rules over a fake reader, counts, the page model and the overlay toggle
 #include "../checklist.h"
 #include <stdio.h>
 
@@ -182,96 +182,116 @@ static void state_tests(void) {
 }
 
 // ---- the page model
-static const char *name_of(const ck_page *p, int col, int i) {
-    const ck_row *r = ck_page_row(p, col, i);
-    return r->heading ? p->t->areas[r->idx] : p->t->e[r->idx].id;
-}
-// the ids and headings of a column as one string: "[Kakariko Village] gs1 hp1"
+// the ids (or area names, column 1) of a column as one string: "gs1 hp1"
 static void col_str(const ck_page *p, int col, char *out) {
     out[0] = 0;
     for (int i = 0; i < ck_page_nrows(p, col); i++) {
-        const ck_row *r = ck_page_row(p, col, i);
-        strcat(out, i ? " " : ""); strcat(out, r->heading ? "[" : ""); strcat(out, name_of(p, col, i)); strcat(out, r->heading ? "]" : "");
+        int it = ck_page_item(p, col, i);
+        strcat(out, i ? " " : ""); strcat(out, col == 1 ? p->t->areas[it] : p->t->e[it].id);
     }
 }
+
+// three areas for the region list: Kakariko Village (0), Hyrule Castle (1), Lake Hylia (2)
+static const char THREE[] =
+    "k1\tKakariko Village\tGold Skulltulas\tK one\tflag A\n"
+    "k2\tKakariko Village\tHeart Pieces\tK two\tflag B\n"
+    "h1\tHyrule Castle\tGold Skulltulas\tH one\tflag C\n"
+    "l1\tLake Hylia\tHeart Pieces\tL one\tflag D\n"
+    "l2\tLake Hylia\tGold Skulltulas\tL two\tflag E\n";
 
 static void page_tests(void) {
     signed char st[8] = { CK_DONE, CK_NOT, CK_DONE, CK_NOT, CK_NONE };   // gs1 done, hp1 not, bag done, gs2 not, gs3 untracked
     ck_page p;
     char s[200];
-    ck_page_init(&p, &T, st, -1, 4);
-    CHECK(p.focus == 0 && p.cat == -1 && !p.hide && ck_page_selected(&p) == -1, "opens on the sidebar, All, nothing hidden, nothing selected");
-    CHECK(ck_page_nrows(&p, 0) + ck_page_nrows(&p, 1) + ck_page_nrows(&p, 2) == 7, "All: 2 headings and 5 entries");
-    col_str(&p, 0, s); CHECK(!strcmp(s, "[Kakariko Village] gs1 hp1"), "column 1 holds the first area's heading and rows");
-    col_str(&p, 1, s); CHECK(!strcmp(s, "gs3 [Hyrule Castle] bag"), "column 2 continues, then the next heading");
-    col_str(&p, 2, s); CHECK(!strcmp(s, "gs2"), "column 3 gets the rest");
-
+    // here: Kakariko Village
+    ck_page_init(&p, &T, st, 0, -1, 4);
+    CHECK(p.cat == -1 && !p.hide && p.focus == 1, "opens on All, nothing hidden, the cursor in the here column");
+    col_str(&p, 0, s); CHECK(!strcmp(s, "gs1 hp1 gs3"), "column 0: the entries of the area the player is in");
+    col_str(&p, 1, s); CHECK(!strcmp(s, "Hyrule Castle"), "column 1: the other areas");
+    CHECK(p.region == 1, "the first other area is highlighted");
+    col_str(&p, 2, s); CHECK(!strcmp(s, "bag gs2"), "column 2: the highlighted area's entries");
+    CHECK(ck_page_selected(&p) == 0, "the cursor stands on here's first entry");
     ck_counts hc = ck_page_heading_counts(&p, 0);
-    CHECK(hc.done == 1 && hc.total == 2, "a heading carries its area's counts (the untracked one is not counted)");
+    CHECK(hc.done == 1 && hc.total == 2, "an area's counts leave the untracked one out");
 
-    // sidebar: Up/Down move through All, the categories and Hide collected; A chooses
+    // the sidebar: Left, then Up/Down move through All, the categories and Hide collected; A chooses
+    ck_page_nav(&p, CK_LEFT);
+    CHECK(p.focus == 0 && ck_page_selected(&p) == -1, "Left from here is the sidebar, nothing selected");
     ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN);
     CHECK(p.side == 2 && p.cat == -1, "moving in the sidebar does not choose");
     ck_page_nav(&p, CK_ACCEPT);
     CHECK(p.cat == 1, "A chooses the category (Heart Pieces)");
-    CHECK(ck_page_nrows(&p, 0) == 2 && ck_page_nrows(&p, 1) == 0, "only that category's rows: a heading is never alone in its column");
+    col_str(&p, 0, s); CHECK(!strcmp(s, "hp1"), "here shows only that category");
+    CHECK(ck_page_nrows(&p, 1) == 0 && p.region == -1 && ck_page_nrows(&p, 2) == 0, "no other area has a heart piece: the region list is empty");
     ck_page_nav(&p, CK_UP); ck_page_nav(&p, CK_ACCEPT);
     CHECK(p.cat == 0, "Gold Skulltulas chosen");
-    col_str(&p, 0, s); CHECK(!strcmp(s, "[Kakariko Village] gs1"), "column 1");
-    col_str(&p, 1, s); CHECK(!strcmp(s, "gs3"), "a heading at the bottom of a column moves to the next one: column 2");
-    col_str(&p, 2, s); CHECK(!strcmp(s, "[Hyrule Castle] gs2"), "column 3");
+    col_str(&p, 2, s); CHECK(!strcmp(s, "gs2"), "the region column follows the category");
     ck_page_nav(&p, CK_UP); ck_page_nav(&p, CK_ACCEPT);
-    CHECK(p.cat == -1 && p.side == 0, "back to All");
     for (int i = 0; i < 20; i++) ck_page_nav(&p, CK_DOWN);
     CHECK(p.side == 4, "Down stops on Hide collected (All, 3 categories, Hide)");
     ck_page_nav(&p, CK_ACCEPT);
     CHECK(p.hide == 1, "A on Hide collected toggles it");
-    col_str(&p, 0, s); CHECK(!strcmp(s, "[Kakariko Village] hp1"), "collected entries are hidden");
-    col_str(&p, 1, s); CHECK(!strcmp(s, "gs3"), "untracked ones stay");
-    col_str(&p, 2, s); CHECK(!strcmp(s, "[Hyrule Castle] gs2"), "an area with nothing left to show would lose its heading");
+    col_str(&p, 0, s); CHECK(!strcmp(s, "hp1 gs3"), "collected entries are hidden, untracked ones stay");
+    col_str(&p, 2, s); CHECK(!strcmp(s, "gs2"), "in the region column too");
     ck_page_nav(&p, CK_ACCEPT);
     CHECK(p.hide == 0, "toggles back");
 
-    // columns: Right enters column 1; Left from it returns
+    // across: here -> region list -> region entries
     ck_page_nav(&p, CK_RIGHT);
-    CHECK(p.focus == 1 && ck_page_selected(&p) == 0, "Right from the sidebar enters column 1 on its first entry");
+    CHECK(p.focus == 1, "Right from the sidebar enters here");
+    ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN);
+    CHECK(ck_page_selected(&p) == 4, "Down stops at the end of the column");
+    ck_page_nav(&p, CK_RIGHT);
+    CHECK(p.focus == 2 && ck_page_selected(&p) == -1, "Right enters the region list, where no entry is selected");
+    ck_page_nav(&p, CK_ACCEPT);
+    CHECK(p.focus == 3 && ck_page_selected(&p) == 2, "A on a region enters its entries");
     ck_page_nav(&p, CK_DOWN);
-    CHECK(ck_page_selected(&p) == 1, "Down moves one row");
-    ck_page_nav(&p, CK_DOWN);
-    CHECK(ck_page_selected(&p) == 1, "and stops at the end of the column");
-    ck_page_nav(&p, CK_RIGHT); ck_page_nav(&p, CK_RIGHT); ck_page_nav(&p, CK_RIGHT);
-    CHECK(p.focus == 3, "Right goes to column 3 and stops");
-    ck_page_nav(&p, CK_UP);
-    CHECK(ck_page_selected(&p) == 3, "column 3's only entry, gs2");
-    ck_page_nav(&p, CK_LEFT); ck_page_nav(&p, CK_LEFT);
-    CHECK(p.focus == 1, "Left goes back");
-    CHECK(ck_page_selected(&p) == 1, "each column remembers its cursor");
+    CHECK(ck_page_selected(&p) == 3, "and Down moves in them");
+    CHECK(ck_page_nav(&p, CK_BACK) && p.focus == 2, "B in the region's entries goes back to the list");
+    CHECK(!ck_page_nav(&p, CK_BACK), "B elsewhere is not the page's (the front end closes it)");
     ck_page_nav(&p, CK_LEFT);
-    CHECK(p.focus == 0 && ck_page_selected(&p) == -1, "Left from column 1 is the sidebar, with nothing selected");
+    CHECK(p.focus == 1 && ck_page_selected(&p) == 4, "Left goes back; each column keeps its cursor");
     ck_page_free(&p);
 
-    // the initial area: the cursor on its first entry, its heading at the top of the column
-    ck_page_init(&p, &T, st, 1, 4);
-    CHECK(p.focus == 2 && ck_page_selected(&p) == 2, "opens in the column of Hyrule Castle on its first entry");
-    CHECK(p.scroll[1] == 1, "the area's heading is the top row");
+    // the region list drives column 2
+    ck_table th; char err[64];
+    CHECK(ck_parse(&th, THREE, sizeof THREE - 1, err, sizeof err) == 0, "a three-area table parses");
+    signed char ts[5] = {0};
+    ck_page_init(&p, &th, ts, 1, -1, 4);   // here: Hyrule Castle
+    col_str(&p, 1, s); CHECK(!strcmp(s, "Kakariko Village Lake Hylia"), "the region list leaves out the area the player is in");
+    col_str(&p, 2, s); CHECK(!strcmp(s, "k1 k2"), "the first region's entries");
+    ck_page_nav(&p, CK_RIGHT);
+    ck_page_nav(&p, CK_DOWN);
+    CHECK(p.focus == 2 && p.region == 2, "Down in the list highlights the next region");
+    col_str(&p, 2, s); CHECK(!strcmp(s, "l1 l2"), "and column 2 shows its entries at once");
+    ck_page_nav(&p, CK_DOWN);
+    CHECK(p.region == 2, "the list stops at its end");
+    ck_page_set_here(&p, 2);
+    col_str(&p, 0, s); CHECK(!strcmp(s, "l1 l2"), "the player moving changes here");
+    col_str(&p, 1, s); CHECK(!strcmp(s, "Kakariko Village Hyrule Castle"), "and the list");
+    CHECK(p.region == 1, "a highlighted region that becomes here gives way to the one at its place in the list");
     ck_page_free(&p);
-    ck_page_init(&p, &T, st, 7, 4);
-    CHECK(p.focus == 0, "an area the table does not have: the sidebar");
+    ck_page_init(&p, &th, ts, -1, 2, 4);
+    CHECK(p.focus == 2 && ck_page_nrows(&p, 0) == 0, "here unknown: the page opens in the region list");
+    CHECK(p.region == 2 && p.cur[1] == 2, "on the region asked for");
     ck_page_free(&p);
+    ck_page_init(&p, &th, ts, 7, -1, 4);
+    CHECK(p.here == -1 && ck_page_nrows(&p, 1) == 3, "an area the table does not have counts as unknown");
+    ck_page_free(&p);
+    ck_free(&th);
 
-    // a long column scrolls to keep the cursor and the heading above it in view
+    // a long column scrolls to keep the cursor in view
     char big[4000] = ""; char row[200];
     for (int i = 0; i < 12; i++) { snprintf(row, sizeof row, "e%d\tA\tC\tName %d\tflag F%d\n", i, i, i); strcat(big, row); }
-    ck_table B; char err[64];
+    ck_table B;
     CHECK(ck_parse(&B, big, strlen(big), err, sizeof err) == 0, "a big table parses");
     signed char bst[12] = {0};
-    ck_page_init(&p, &B, bst, 0, 3);   // 13 rows: heading + 12 entries, 5 per column
-    CHECK(ck_page_nrows(&p, 0) == 5 && ck_page_nrows(&p, 1) == 5 && ck_page_nrows(&p, 2) == 3, "13 rows flow 5, 5, 3");
-    CHECK(p.focus == 1 && ck_page_selected(&p) == 0 && p.scroll[0] == 0, "the cursor starts on the first entry under the heading");
-    ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN);
-    CHECK(ck_page_selected(&p) == 2 && p.scroll[0] == 1, "scrolls one row when the cursor passes the 3 visible rows");
-    ck_page_nav(&p, CK_UP); ck_page_nav(&p, CK_UP);
-    CHECK(ck_page_selected(&p) == 0 && p.scroll[0] == 0, "going back up shows the heading again");
+    ck_page_init(&p, &B, bst, 0, -1, 3);
+    CHECK(ck_page_nrows(&p, 0) == 12 && p.focus == 1 && p.scroll[0] == 0, "all 12 entries in here");
+    ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN); ck_page_nav(&p, CK_DOWN);
+    CHECK(ck_page_selected(&p) == 3 && p.scroll[0] == 1, "scrolls one row when the cursor passes the 3 visible rows");
+    ck_page_nav(&p, CK_UP); ck_page_nav(&p, CK_UP); ck_page_nav(&p, CK_UP);
+    CHECK(ck_page_selected(&p) == 0 && p.scroll[0] == 0, "and back");
     ck_page_free(&p);
     ck_free(&B);
 
@@ -292,71 +312,17 @@ static void page_tests(void) {
     CHECK(ck_repeat_step(&rp, 4.21, CK_UP) == 0, "and starts its own delay");
 }
 
-// ---- the tab decisions
+// ---- the overlay toggle
 static void tab_tests(void) {
     ck_tab t = {0};
-    ck_tab_out o;
-
-    o = ck_tab_step(&t, 0, CK_TAB_ITEMS, CK_PAD_R | CK_PAD_A);
-    CHECK(!o.show && o.pass == (CK_PAD_R | CK_PAD_A) && !o.page, "pause menu closed: the page is off and the game gets everything");
-
-    o = ck_tab_step(&t, 1, CK_TAB_COLLECTION, CK_PAD_R);
-    CHECK(!o.show && o.pass == CK_PAD_R, "R on Collection is the game's");
-    o = ck_tab_step(&t, 1, CK_TAB_EQUIPMENT, CK_PAD_R | CK_PAD_L);
-    CHECK(!o.show && o.pass == (CK_PAD_R | CK_PAD_L), "so are L and R on Equipment");
-    o = ck_tab_step(&t, 1, CK_TAB_SYSTEM, CK_PAD_L);
-    CHECK(!o.show && o.pass == CK_PAD_L, "and L on System");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_L | CK_PAD_A);
-    CHECK(!o.show && o.pass == (CK_PAD_L | CK_PAD_A), "L on Items goes to Equipment, as before");
-
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_R | CK_PAD_A);
-    CHECK(o.show && o.pass == CK_PAD_A && !o.page, "R on Items enters Checklist and is swallowed; the rest of that frame still goes to the game");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, 0);
-    CHECK(o.show && !o.pass && !o.page, "the game stays on Items while Checklist shows");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_DOWN | CK_PAD_A | CK_PAD_UP | CK_PAD_LEFT | CK_PAD_RIGHT | CK_PAD_ZR | CK_PAD_X);
-    CHECK(o.show && !o.pass && o.page == (CK_PAD_DOWN | CK_PAD_A | CK_PAD_UP | CK_PAD_LEFT | CK_PAD_RIGHT | CK_PAD_ZR | CK_PAD_X), "other buttons go to the page and never to the game");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_B);
-    CHECK(o.show && o.pass == CK_PAD_B && !o.page, "B is the game's, which closes the menu");
-    o = ck_tab_step(&t, 0, CK_TAB_ITEMS, 0);
-    CHECK(!o.show, "the menu closing hides the page");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, 0);
-    CHECK(!o.show, "and it stays off when the menu opens again");
-
-    ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_R);
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_R);
-    CHECK(!o.show && o.pass == CK_PAD_R && !o.page, "R on Checklist is forwarded: the game goes from Items to System");
-    o = ck_tab_step(&t, 1, CK_TAB_SYSTEM, 0);
-    CHECK(!o.show, "and the page stays off");
-
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_R);
-    CHECK(o.show, "back on Items, R enters again");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_L);
-    CHECK(!o.show && !o.pass && !o.page, "L on Checklist leaves it; the game is still on Items and does not get the L");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_R | CK_PAD_L);
-    CHECK(o.show && o.pass == 0, "R and L together on Items: R enters, L is swallowed with the page");
-
-    o = ck_tab_step(&t, 1, CK_TAB_COLLECTION, 0);
-    CHECK(!o.show, "the game on another tab hides the page");
-
-    // an unreadable tab: ZR in the pause menu toggles the page
-    memset(&t, 0, sizeof t);
-    o = ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_R | CK_PAD_A);
-    CHECK(!o.show && o.pass == (CK_PAD_R | CK_PAD_A), "tab unknown: R is not taken");
-    o = ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_ZR | CK_PAD_A);
-    CHECK(o.show && o.pass == CK_PAD_A, "ZR opens the page and is swallowed");
-    o = ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_R | CK_PAD_L | CK_PAD_DOWN);
-    CHECK(o.show && !o.pass && o.page == (CK_PAD_R | CK_PAD_L | CK_PAD_DOWN), "in the fallback the page takes everything except B");
-    o = ck_tab_step(&t, 1, CK_TAB_ITEMS, CK_PAD_DOWN);
-    CHECK(o.show && o.page == CK_PAD_DOWN, "a tab that reads again does not close a page opened with ZR");
-    o = ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_B);
-    CHECK(o.show && o.pass == CK_PAD_B, "B is the game's");
-    o = ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_ZR);
-    CHECK(!o.show && !o.pass, "ZR again closes it");
-    ck_tab_step(&t, 1, CK_TAB_UNKNOWN, CK_PAD_ZR);
-    o = ck_tab_step(&t, 0, CK_TAB_UNKNOWN, 0);
-    CHECK(!o.show, "the menu closing hides it");
-    o = ck_tab_step(&t, 0, CK_TAB_UNKNOWN, CK_PAD_ZR);
-    CHECK(!o.show && o.pass == CK_PAD_ZR, "ZR outside the pause menu is the game's");
+    ck_tab_out o = ck_tab_step(&t, CK_PAD_R | CK_PAD_A);
+    CHECK(!o.show && o.pass == (CK_PAD_R | CK_PAD_A) && !o.page, "hidden: the game gets everything");
+    ck_tab_set(&t, 1);
+    o = ck_tab_step(&t, CK_PAD_DOWN | CK_PAD_A | CK_PAD_B | CK_PAD_ZR);
+    CHECK(o.show && !o.pass && o.page == (CK_PAD_DOWN | CK_PAD_A | CK_PAD_B | CK_PAD_ZR), "shown: every press is the page's, B too");
+    ck_tab_set(&t, 0);
+    o = ck_tab_step(&t, CK_PAD_B);
+    CHECK(!o.show && o.pass == CK_PAD_B, "hidden again: the game's");
 }
 
 // A category whose entries are all `none` is untracked: it reports how many entries it holds and no count; the totals leave it out
@@ -383,7 +349,7 @@ static void untracked_tests(void) {
     ck_counts none = ck_count(&u, st, 7, -1);
     CHECK(none.entries == 0 && !none.untracked, "a category without entries is not untracked");
     ck_page p;
-    ck_page_init(&p, &u, st, -1, 4);
+    ck_page_init(&p, &u, st, -1, -1, 4);
     CHECK(ck_page_cat_untracked(&p, 0) && !ck_page_cat_untracked(&p, 1), "the page model says which categories are untracked");
     ck_page_free(&p);
     ck_free(&u);

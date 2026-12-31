@@ -655,7 +655,7 @@ The bundle holds what the IPA holds, with the Mac's shader libraries:
   Resources/dm/              the rewritten modules and their rewriter tables, nro.tsv, the profile's shader_map.tsv, pso_manifest.tsv.gz (or pso_manifest.tsv), c1_full.tsv, cb_extent.tsv, shader_pairs.tsv and pso_pairs.tsv, font/, env.txt (--env-file)
   Resources/control.nacp     the game's control data (handed to the host as DM_CONTROL_NACP), when present
   Resources/html/            the offline HTML pages (handed to the host as DM_HTML), when present
-  Resources/checklist/       the Checklist tab's table, icons and UI font (handed to the host as DM_CHECKLIST_DIR), for a profile with a checklist.tsv
+  Resources/checklist/       the Checklist overlay's table, icons and UI font (handed to the host as DM_CHECKLIST_DIR), for a profile with a checklist.tsv
   Resources/AppIcon.icns
 ```
 

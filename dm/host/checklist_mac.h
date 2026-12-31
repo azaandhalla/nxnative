@@ -1,17 +1,17 @@
-// The Mac views of the collectibles checklist (checklist.h; spec .scratch/oot-checklist/spec.md): a five-label tab bar to lay over the game's pause-menu bar, and the page
-// (sidebar with the overall card, "All" and the categories with their icons and counts, Hide collected; a top panel for the selected entry; three columns under area headings
-// with ticks). AppKit views built from the core's page model, so tests/t_checklist_mac.m builds and draws them without a game, a window or a controller. The look follows the
-// Longshot Achievements page (colours, proportions only, no code): cream text, brass accents, dark panels with thin brass borders. Sizes follow the view's height (1080 is 1).
+// The Mac view of the collectibles checklist (checklist.h; spec .scratch/oot-checklist/spec.md): an overlay over the game, with a dimmed backdrop, a sidebar (the overall card,
+// "All" and the categories with their icons and counts, Hide collected), a top panel for the selected entry or region, and three columns: the entries of the area the player is
+// in, the list of the other areas, and the entries of the area highlighted in that list. An AppKit view built from the core's page model, so tests/t_checklist_mac.m builds and
+// draws it without a game, a window or a controller. The look follows the Longshot Achievements page (colours, proportions only, no code): cream text, brass accents, dark
+// panels with thin brass borders. Sizes follow the view's height (1080 is 1).
 //
-//   ck_tabbar_view(bounds, selected, font)    the tab bar: Collection | Equipment | Items | Checklist | System; selected is 0..4 (3 = Checklist) or -1 for none; font nil = system
 //   CkPageView                                the page. initWithFrame:table:state:page:icons:font: takes the table, the entry states (ck_eval) and the page model (ck_page_init)
 //                                             from the caller, who keeps them alive and owns them; icons is an NSArray with one NSImage or NSNull per category (nil: text only)
 //     -reload                                 redraws after the caller changed the states (it calls ck_page_refresh itself) or the frame changed (automatic)
-//     -key:(CK_UP .. CK_ACCEPT)               a page key: ck_page_nav, then the redraw (the caller does the hold-to-accelerate with ck_repeat)
-//     -clickAt:(point in the view)            what a mouse click does: choose a category, toggle Hide collected, put the cursor on an entry
+//     -key:(CK_UP .. CK_BACK)                 a page key: ck_page_nav, then the redraw; NO when the page does not use it (B outside a region's entries: the caller closes)
+//     -clickAt:(point in the view)            what a mouse click does: choose a category, toggle Hide collected, highlight a region, put the cursor on an entry
 //     -scrollBy:(lines; positive is up) at:   the wheel: moves the cursor of the column under it (or scrolls the sidebar), so the list scrolls
 //     onHideChanged                           called with the new value when Hide collected is toggled (to store it)
-// The views swallow the mouse so a click on the page never reaches the game's view below.
+// The view swallows the mouse so a click on the page never reaches the game's view below.
 #pragma once
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
@@ -25,9 +25,10 @@ static NSColor *ck_color(double r, double g, double b, double a) { return [NSCol
 #define CK_BORDER    ck_color(0xd9 / 255., 0xb6 / 255., 0x77 / 255., 0.68)
 #define CK_SELECTED  ck_color(0x5e / 255., 0x47 / 255., 0x29 / 255., 1)
 #define CK_CHOSEN    ck_color(0x65 / 255., 0x4b / 255., 0x26 / 255., 1)
+#define CK_DIM       ck_color(0, 0, 0, 0.62)
 
-// Where the page starts below the top of the view, as a share of its height: below the tab bar (which is 64/720 high), and the page's side and bottom margins
-#define CK_PAGE_TOP 0.125
+// The page's margins, as a share of the view's height (top, bottom) and width (side)
+#define CK_PAGE_TOP 0.05
 #define CK_PAGE_BOTTOM 0.05
 #define CK_PAGE_SIDE 0.04
 #define CK_SIDEBAR_SHARE 0.21
@@ -104,29 +105,6 @@ static CkTick *ck_tick(NSString *ident, NSRect f, int state) {
     return t;
 }
 
-// The tab bar: five labels in the game's order with Checklist (index 3) before System, the selected one brass with an underline. It paints its own dark band, so it hides the
-// game's four-label bar under it; the caller sizes it to the game's bar
-static NSView *ck_tabbar_view(NSRect bounds, int selected, NSFont *font) {
-    CGFloat k = bounds.size.height / 96;   // 96 px of a 1080 view (64 of 720)
-    NSArray<NSString *> *names = @[@"Collection", @"Equipment", @"Items", @"Checklist", @"System"];
-    CkBox *bar = ck_box(@"tabbar", bounds, CK_PANEL, nil, 0, 0);
-    CGFloat slot = bounds.size.width * 0.6 / 5, x0 = bounds.size.width * 0.2, mid = bounds.size.height / 2;
-    for (int i = 0; i < 5; i++) {
-        BOOL sel = i == selected;
-        NSFont *f = ck_font(font, 30 * k, sel, 0);
-        NSColor *c = sel ? CK_BRASS : ck_color(0xff / 255., 0xf4 / 255., 0xd6 / 255., 0.7);
-        CGFloat w = MIN(slot, ceil([names[i] sizeWithAttributes:@{NSFontAttributeName: f}].width) + 20);
-        NSTextField *t = ck_label(names[i], f, c, NSTextAlignmentCenter, x0 + slot * i + (slot - w) / 2, mid, w);
-        [bar addSubview:t];
-        if (sel) {
-            CkBox *u = ck_box(@"tab-underline", NSMakeRect(NSMinX(t.frame), bounds.size.height - 8 * k, w, 4 * k), CK_BRASS, nil, 0, 2 * k);
-            [bar addSubview:u];
-        }
-    }
-    bar.accessibilityElement = YES; bar.accessibilityRole = NSAccessibilityGroupRole; bar.accessibilityLabel = @"Pause menu tabs";
-    return bar;
-}
-
 enum { CK_HIT_SIDE = 1, CK_HIT_ROW = 2, CK_HIT_COLUMN = 3 };
 typedef struct { NSRect r; int kind, a, b; } ck_hit;
 
@@ -141,7 +119,7 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
 @property (copy) void (^onHideChanged)(BOOL hide);
 - (instancetype)initWithFrame:(NSRect)f table:(const ck_table *)t state:(const signed char *)state page:(ck_page *)p icons:(NSArray *)icons font:(NSFont *)font;
 - (void)reload;
-- (void)key:(int)key;
+- (BOOL)key:(int)key;
 - (void)clickAt:(NSPoint)pt;
 - (void)scrollBy:(CGFloat)lines at:(NSPoint)pt;
 @end
@@ -149,6 +127,7 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
 @implementation CkPageView
 - (BOOL)isFlipped { return YES; }
 - (BOOL)isOpaque { return NO; }
+- (void)drawRect:(NSRect)dirty { (void)dirty; [CK_DIM setFill]; NSRectFillUsingOperation(self.bounds, NSCompositingOperationSourceOver); }   // the game dimmed under the page
 - (instancetype)initWithFrame:(NSRect)f table:(const ck_table *)t state:(const signed char *)state page:(ck_page *)p icons:(NSArray *)icons font:(NSFont *)font {
     if (!(self = [super initWithFrame:f])) return nil;
     _t = t; _state = state; _p = p; _icons = icons; _font = font; _hits = [NSMutableData new];
@@ -185,8 +164,8 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
     CGFloat mx = CK_PAGE_SIDE * W, top = CK_PAGE_TOP * H, bottom = H - CK_PAGE_BOTTOM * H, gap = 12 * k, line = MAX(1, k), rad = 6 * k;
     CGFloat sbW = CK_SIDEBAR_SHARE * W, mainX = mx + sbW + gap, mainW = W - mx - mainX;
     CGFloat rowH = 65 * k, sideRowH = 46 * k, pad = 8 * k, detailH = 104 * k, cardH = 84 * k;
-    CGFloat colW = (mainW - 2 * gap) / 3, colY = top + detailH + gap, colH = bottom - colY;
-    int vis = (int)floor((colH - 2 * pad) / rowH);
+    CGFloat colW = (mainW - 2 * gap) / 3, colY = top + detailH + gap, colH = bottom - colY, headH = 92 * k;
+    int vis = (int)floor((colH - headH - 2 * pad) / rowH);
     _p->vis = MAX(2, vis);
     CGFloat hideH = 56 * k, listTop = top + cardH, listBottom = bottom - hideH - pad;
     _sideVis = MAX(1, (int)floor((listBottom - listTop) / sideRowH));
@@ -247,21 +226,27 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
         [self addHit:r kind:CK_HIT_SIDE a:nside - 1 b:0];
     }
 
-    // ---- the top panel: the entry under the cursor, or the sidebar's item
+    // ---- the top panel: the entry under the cursor, the highlighted region, or the sidebar's item
     int sel = ck_page_selected(_p);
     CkBox *detail = ck_box(@"detail", NSMakeRect(mainX, top, mainW, detailH), CK_PANEL, CK_BORDER, line, rad);
     [self addSubview:detail];
+    NSString *catName = _p->cat < 0 ? @"All" : [NSString stringWithUTF8String:_t->cats[_p->cat]];
     NSString *title, *sub, *right = nil;
     if (sel >= 0) {
         const ck_entry *e = &_t->e[sel];
         title = [NSString stringWithUTF8String:e->name];
         sub = [NSString stringWithFormat:@"%s · %s", _t->areas[e->area], _t->cats[e->cat]];
         right = [self stateText:_state[sel]];
-    } else if (_p->side == nside - 1) {
+    } else if (_p->focus == 2 && _p->region >= 0) {
+        title = [NSString stringWithUTF8String:_t->areas[_p->region]];
+        ck_counts c = ck_page_heading_counts(_p, _p->region);
+        sub = c.untracked ? [NSString stringWithFormat:@"%d %s · %@ · Not tracked", c.entries, c.entries == 1 ? "entry" : "entries", catName]
+                          : [NSString stringWithFormat:@"%d of %d collected · %@", c.done, c.total, catName];
+    } else if (!_p->focus && _p->side == nside - 1) {
         title = @"Hide collected"; sub = _p->hide ? @"On: collected entries are hidden" : @"Off: collected entries are listed";
     } else {
-        int cat = _p->side - 1;
-        title = _p->side == 0 ? @"All" : [NSString stringWithUTF8String:_t->cats[cat]];
+        int cat = _p->focus ? _p->cat : _p->side - 1;
+        title = cat < 0 ? @"All" : [NSString stringWithUTF8String:_t->cats[cat]];
         ck_counts c = ck_count(_t, _state, cat, -1);
         sub = c.untracked ? [NSString stringWithFormat:@"%d %s · Not tracked", c.entries, c.entries == 1 ? "entry" : "entries"] : [NSString stringWithFormat:@"%d of %d collected", c.done, c.total];
     }
@@ -270,30 +255,54 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
     [self addSubview:ck_label(sub, fCount, CK_BRASS, NSTextAlignmentLeft, dx, top + detailH * 0.72, mainW - 44 * k - rightW)];
     if (right) [self addSubview:ck_label(right, fFilter, CK_BRASS, NSTextAlignmentRight, NSMaxX(detail.frame) - 22 * k - rightW, top + detailH * 0.5, rightW)];
 
-    // ---- the three columns
-    BOOL empty = ck_page_nrows(_p, 0) + ck_page_nrows(_p, 1) + ck_page_nrows(_p, 2) == 0;
+    // ---- the three columns: here, the region list, the highlighted region
+    NSFont *fCaption = ck_font(_font, 16 * k, 1, 0);
+    NSColor *dimText = ck_color(1, 0.96, 0.84, 0.6);
     for (int c = 0; c < 3; c++) {
         CGFloat cx = mainX + c * (colW + gap);
         NSRect cr = NSMakeRect(cx, colY, colW, colH);
         [self addSubview:ck_box(@"column", cr, CK_COLUMN, CK_BORDER, line, rad)];
         [self addHit:cr kind:CK_HIT_COLUMN a:c b:0];
-        if (c == 0 && empty) [self addSubview:ck_label(@"Nothing to show", fFilter, ck_color(1, 0.96, 0.84, 0.6), NSTextAlignmentCenter, cx, colY + colH / 2, colW)];
+        // the heading: a caption, then the area's name and counts (the list's: how many regions)
+        CGFloat hx = cx + pad + 8 * k, hw = colW - 2 * pad - 16 * k, countW = 110 * k;
+        int area = c == 0 ? _p->here : c == 2 ? _p->region : -1;
+        NSString *caption = c == 0 ? @"YOU ARE HERE" : c == 1 ? @"OTHER REGIONS" : @"HIGHLIGHTED REGION";
+        [self addSubview:ck_label(caption, fCaption, dimText, NSTextAlignmentLeft, hx, colY + pad + 22 * k, hw)];
+        NSString *headName = area >= 0 ? [NSString stringWithUTF8String:_t->areas[area]] : c == 0 ? @"Unknown" : c == 1 ? catName : @"None";
+        NSString *headCount = area >= 0 ? [self counts:ck_page_heading_counts(_p, area)] : c == 1 ? [NSString stringWithFormat:@"%d", ck_page_nrows(_p, 1)] : @"";
+        [self addSubview:ck_label(headName, fHeadSmall, CK_BRASS, NSTextAlignmentLeft, hx, colY + pad + 56 * k, hw - countW)];
+        [self addSubview:ck_label(headCount, fCountBold, CK_BRASS, NSTextAlignmentRight, hx + hw - countW, colY + pad + 56 * k, countW)];
+        CkBox *hr = ck_box(@"heading-rule", NSMakeRect(cx + pad + 4 * k, colY + headH - 4 * k, colW - 2 * pad - 8 * k, MAX(1, k)), CK_BORDER, nil, 0, 0);
+        [self addSubview:hr];
+        CGFloat listY = colY + headH + pad;
         int n = ck_page_nrows(_p, c);
+        if (!n) {
+            NSString *msg = c == 0 ? (_p->here < 0 ? @"The game has not said where you are" : _p->hide && ck_page_heading_counts(_p, _p->here).total ? @"All collected here" : @"Nothing here")
+                          : c == 1 ? @"No other region has any" : @"";
+            if (msg.length) [self addSubview:ck_label(msg, fFilter, dimText, NSTextAlignmentCenter, cx, listY + rowH, colW)];
+        }
         for (int i = _p->scroll[c], v = 0; i < n && v < _p->vis; i++, v++) {
-            const ck_row *row = ck_page_row(_p, c, i);
-            NSRect r = NSMakeRect(cx + pad, colY + pad + v * rowH, colW - 2 * pad, rowH);
+            int it = ck_page_item(_p, c, i);
+            NSRect r = NSMakeRect(cx + pad, listY + v * rowH, colW - 2 * pad, rowH);
             CGFloat mid = NSMidY(r);
-            if (row->heading) {
-                ck_counts hc = ck_page_heading_counts(_p, row->idx);
-                [self addSubview:ck_label([NSString stringWithUTF8String:_t->areas[row->idx]], fHeadSmall, CK_BRASS, NSTextAlignmentLeft, r.origin.x + 8 * k, mid, r.size.width - 110 * k)];
-                [self addSubview:ck_label([self counts:hc], fCountBold, CK_BRASS, NSTextAlignmentRight, NSMaxX(r) - 110 * k - 8 * k, mid, 110 * k)];
-                CkBox *hr = ck_box(@"heading-rule", NSMakeRect(r.origin.x + 4 * k, NSMaxY(r) - 6 * k, r.size.width - 8 * k, MAX(1, k)), CK_BORDER, nil, 0, 0);
-                [self addSubview:hr];
+            NSRect rr = NSInsetRect(r, 0, 2 * k);
+            BOOL cursor = _p->focus == c + 1 && _p->cur[c] == i;
+            if (c == 1) {   // a region: its name and counts; the highlighted one is filled even while the focus is elsewhere
+                if (it == _p->region && !cursor) [self addSubview:ck_box(@"chosen", rr, CK_CHOSEN, nil, 0, 4 * k)];
+                if (cursor) { CkBox *s = ck_box(@"selected", rr, CK_SELECTED, CK_TEXT, 3 * k, 4 * k); s.barColor = CK_BRASS; s.barWidth = 4 * k; [self addSubview:s]; }
+                NSString *name = [NSString stringWithUTF8String:_t->areas[it]];
+                CkBox *hitbox = ck_box(@"region", rr, nil, nil, 0, 0);
+                hitbox.accessibilityElement = YES; hitbox.accessibilityRole = NSAccessibilityRadioButtonRole; hitbox.accessibilityLabel = name;
+                [self addSubview:hitbox];
+                ck_counts rc = ck_page_heading_counts(_p, it);
+                BOOL complete = !rc.untracked && rc.done == rc.total;
+                [self addSubview:ck_label(name, fRow, complete ? ck_color(1, 0.96, 0.84, 0.78) : CK_TEXT, NSTextAlignmentLeft, r.origin.x + 16 * k, mid, r.size.width - countW - 24 * k)];
+                [self addSubview:ck_label([self counts:rc], fCount, CK_BRASS, NSTextAlignmentRight, NSMaxX(r) - countW - 10 * k, mid, countW)];
+                [self addHit:r kind:CK_HIT_ROW a:c b:i];
                 continue;
             }
-            int e = row->idx, st = _state[e];
-            NSRect rr = NSInsetRect(r, 0, 2 * k);
-            if (_p->focus == c + 1 && _p->cur[c] == i) {
+            int e = it, st = _state[e];
+            if (cursor) {
                 CkBox *s = ck_box(@"selected", rr, CK_SELECTED, CK_TEXT, 3 * k, 4 * k);
                 s.barColor = CK_BRASS; s.barWidth = 4 * k; [self addSubview:s];
             }
@@ -327,12 +336,13 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
     self.needsDisplay = YES;
 }
 
-- (void)key:(int)key {
+- (BOOL)key:(int)key {
     int hide = _p->hide;
-    ck_page_nav(_p, key);
+    int used = ck_page_nav(_p, key);
     [self fitSide];
     [self reload];
     if (_p->hide != hide && _onHideChanged) _onHideChanged(_p->hide != 0);
+    return used != 0;
 }
 - (void)clickAt:(NSPoint)pt {
     const ck_hit *h = (const ck_hit *)_hits.bytes;
@@ -347,8 +357,9 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
         if (_p->hide != old && _onHideChanged) _onHideChanged(_p->hide != 0);
     } else {
         int c = h[hit].a;
-        _p->focus = c + 1; _p->cur[c] = h[hit].b;
-        ck_page_fit(_p, c);
+        _p->focus = c + 1;
+        if (c == 1) ck_page_pick_region(_p, h[hit].b);
+        else { _p->cur[c] = h[hit].b; ck_page_fit(_p, c); }
         [self reload];
     }
 }

@@ -1,14 +1,13 @@
-// Collectibles checklist core (the Checklist tab of a game's pause menu; Ocarina of Time first, docs: .scratch/oot-checklist/spec.md). Pure and header-only like home_quit.h, so
+// Collectibles checklist core (an overlay over the game, toggled by the player; Ocarina of Time first, docs: .scratch/oot-checklist/spec.md). Pure and header-only like home_quit.h, so
 // tests/t_checklist.c checks it without a game, a window or a controller. Four parts:
 //   1. the table (ck_parse): UTF-8 TSV, `#` lines are comments, one row per entry: id, area, category, name, rule. `#scene<TAB>scene name<TAB>area` comments map the game's
 //      scene names to an area; `#category<TAB>name` comments give the sidebar's category order. Rules: `collected <u64>` (the id is in the game's collected table), `flag <name>` (a game-data boolean, stored as its MurmurHash3 x86_32 with
 //      seed 0), `atleast <name> <n>` (a game-data integer >= n), `any <rule> | <rule> ...` (any of those three) and `none <reason>` (cannot be tracked: shown without a tick,
 //      not counted). Areas keep the order of their first row, categories that of their `#category` rows, then of their first row.
 //   2. the state of every entry (ck_eval) through a reader the game side fills in (ck_reader: each call answers a value or unknown) and the counts (ck_count).
-//   3. the page model (ck_page): the selected category (or All), Hide collected, the focus (sidebar or column 1 to 3), the cursor and scroll of each column, the rows flowed
-//      into three columns under area headings, and the navigation with hold-to-accelerate (ck_repeat, which the caller ticks).
-//   4. the tab decisions (ck_tab_step): from "pause menu open", the game's current tab and the pad's new presses, whether the page is shown and which presses the game still
-//      gets.
+//   3. the page model (ck_page): the selected category (or All), Hide collected, the focus (sidebar or column 1 to 3), and three columns: the entries of the area the player
+//      is in, the list of the other areas, and the entries of the area highlighted in that list; each with its cursor and scroll, and hold-to-accelerate (ck_repeat).
+//   4. the overlay toggle (ck_tab_step): while the page shows every press is the page's, while it is hidden every press is the game's.
 // Memory is the caller's to free (ck_free, ck_page_free).
 #pragma once
 #include <stdint.h>
@@ -339,140 +338,152 @@ static inline int ck_area_from_scenes(const ck_table *t, const ck_reader *r) {
 }
 
 // ---- the page model
-// The rows of the three columns: an area heading (idx = the area) or an entry (idx = its index in the table). Cursors stand on entries only.
-typedef struct { int heading; int idx; } ck_row;
-enum { CK_UP, CK_DOWN, CK_LEFT, CK_RIGHT, CK_ACCEPT };   // the page's keys
+// Three columns beside the sidebar: column 0 lists the entries of the area the player is in ("here"), column 1 the other areas (the region list) and column 2 the entries of
+// the area highlighted in that list. All three follow the chosen category and Hide collected. Items are entry indexes (columns 0 and 2) or area indexes (column 1).
+enum { CK_UP, CK_DOWN, CK_LEFT, CK_RIGHT, CK_ACCEPT, CK_BACK };   // the page's keys
 
 typedef struct {
     const ck_table *t;
     const signed char *state;   // the entries' states (ck_eval), owned by the caller; ck_page_refresh after they change
     int cat;                    // the chosen category, -1 for All
     int hide;                   // Hide collected
-    int focus;                  // 0 the sidebar, 1 to 3 a column
+    int focus;                  // 0 the sidebar, 1 + c column c (1 here, 2 the region list, 3 the highlighted region)
     int side;                   // the sidebar's cursor: 0 All, 1..ncats a category, ncats + 1 Hide collected
-    int cur[3], scroll[3];      // per column: the cursor row and the top visible row, as indexes into the column
-    int vis;                    // rows visible in a column (the front end's, at least 2)
-    ck_row *rows; int nrows;    // the flow: the three columns are consecutive stretches of it
-    int start[4];               // column c is rows[start[c] .. start[c + 1])
+    int here;                   // the area the player is in, -1 when unknown
+    int region;                 // the area highlighted in the region list, -1 when the list is empty
+    int cur[3], scroll[3];      // per column: the cursor and the top visible item
+    int vis;                    // items visible in a column (the front end's, at least 2)
+    int *col[3]; int n[3];      // the columns' items
 } ck_page;
 
-static inline int ck_page_nrows(const ck_page *p, int col) { return p->start[col + 1] - p->start[col]; }
-static inline const ck_row *ck_page_row(const ck_page *p, int col, int i) { return &p->rows[p->start[col] + i]; }
+static inline int ck_page_nrows(const ck_page *p, int col) { return p->n[col]; }
+static inline int ck_page_item(const ck_page *p, int col, int i) { return p->col[col][i]; }
 
 // Whether a category (an index into the table's categories) holds only untracked entries: the views show its entry count instead of "done / total"
 static inline int ck_page_cat_untracked(const ck_page *p, int cat) { return ck_count(p->t, p->state, cat, -1).untracked; }
 
-// The counts a heading shows: its area within the chosen category (Hide collected does not change them)
+// The counts shown for an area: within the chosen category (Hide collected does not change them)
 static inline ck_counts ck_page_heading_counts(const ck_page *p, int area) { return ck_count(p->t, p->state, p->cat, area); }
 
-static inline void ck_page_flow(ck_page *p) {
-    free(p->rows);
-    p->rows = (ck_row *)malloc((size_t)(p->t->n + p->t->nareas + 1) * sizeof(ck_row));
-    p->nrows = 0;
-    for (int a = 0; a < p->t->nareas && p->rows; a++) {
-        int head = -1;
-        for (int i = 0; i < p->t->n; i++) {
-            const ck_entry *e = &p->t->e[i];
-            if (e->area != a || (p->cat >= 0 && e->cat != p->cat) || (p->hide && p->state[i] == CK_DONE)) continue;
-            if (head < 0) { head = p->nrows; p->rows[p->nrows].heading = 1; p->rows[p->nrows++].idx = a; }
-            p->rows[p->nrows].heading = 0; p->rows[p->nrows++].idx = i;
-        }
-    }
-    // three stretches of ceil(n / 3) rows; a heading is never the last row of a column (it moves down, or takes the row below when it would stand alone)
-    int cap = (p->nrows + 2) / 3, s = 0;
-    p->start[0] = 0;
-    for (int c = 0; c < 3; c++) {
-        int end = c == 2 ? p->nrows : (s + cap < p->nrows ? s + cap : p->nrows);
-        if (c < 2 && end < p->nrows && end > s && p->rows[end - 1].heading) end += (end - 1 > s) ? -1 : 1;
-        p->start[c + 1] = s = end;
-    }
+static inline int ck_page_shows(const ck_page *p, int i) {
+    const ck_entry *e = &p->t->e[i];
+    return (p->cat < 0 || e->cat == p->cat) && !(p->hide && p->state[i] == CK_DONE);
+}
+static inline int ck_page_area_entries(const ck_page *p, int area, int *out) {   // out may be NULL; returns the count
+    int n = 0;
+    if (area < 0) return 0;
+    for (int i = 0; i < p->t->n; i++) if (p->t->e[i].area == area && ck_page_shows(p, i)) { if (out) out[n] = i; n++; }
+    return n;
 }
 
-static inline int ck_page_is_entry(const ck_page *p, int col, int i) { return i >= 0 && i < ck_page_nrows(p, col) && !ck_page_row(p, col, i)->heading; }
-
-// Keeps the cursor of a column on an entry and the cursor and its heading in view
 static inline void ck_page_fit(ck_page *p, int c) {
-    int n = ck_page_nrows(p, c);
+    int n = p->n[c], vis = p->vis < 2 ? 2 : p->vis;
     if (p->cur[c] >= n) p->cur[c] = n - 1;
     if (p->cur[c] < 0) p->cur[c] = 0;
-    if (n && !ck_page_is_entry(p, c, p->cur[c])) {
-        int i = p->cur[c];
-        while (i < n && !ck_page_is_entry(p, c, i)) i++;
-        if (i == n) { i = p->cur[c]; while (i >= 0 && !ck_page_is_entry(p, c, i)) i--; }
-        if (i >= 0) p->cur[c] = i;
-    }
-    int cur = p->cur[c], vis = p->vis < 2 ? 2 : p->vis;
-    if (p->scroll[c] > cur) p->scroll[c] = cur;
-    if (cur >= p->scroll[c] + vis) p->scroll[c] = cur - vis + 1;
-    if (cur > 0 && p->scroll[c] > cur - 1 && !ck_page_is_entry(p, c, cur - 1)) p->scroll[c] = cur - 1;
-    if (p->scroll[c] < 0 || n == 0) p->scroll[c] = 0;
+    if (p->scroll[c] > p->cur[c]) p->scroll[c] = p->cur[c];
+    if (p->cur[c] >= p->scroll[c] + vis) p->scroll[c] = p->cur[c] - vis + 1;
+    if (p->scroll[c] > n - vis) p->scroll[c] = n - vis;
+    if (p->scroll[c] < 0) p->scroll[c] = 0;
 }
 
+// Column 2 from the highlighted region; a new region starts at its top
+static inline void ck_page_fill_region(ck_page *p) {
+    p->n[2] = ck_page_area_entries(p, p->region, p->col[2]);
+    ck_page_fit(p, 2);
+}
+
+// Rebuilds the three columns (after the states, the category, Hide collected or here changed). The highlighted region stays when it is still listed
 static inline void ck_page_refresh(ck_page *p) {
-    ck_page_flow(p);
-    for (int c = 0; c < 3; c++) ck_page_fit(p, c);
+    for (int c = 0; c < 3; c++) {
+        int need = c == 1 ? p->t->nareas + 1 : p->t->n + 1;
+        if (!p->col[c]) p->col[c] = (int *)malloc((size_t)need * sizeof(int));
+        if (!p->col[c]) { p->n[0] = p->n[1] = p->n[2] = 0; return; }
+    }
+    if (p->here >= p->t->nareas) p->here = -1;
+    p->n[0] = ck_page_area_entries(p, p->here, p->col[0]);
+    p->n[1] = 0;
+    for (int a = 0; a < p->t->nareas; a++) if (a != p->here && ck_page_area_entries(p, a, NULL)) p->col[1][p->n[1]++] = a;
+    int at = -1;
+    for (int i = 0; i < p->n[1]; i++) if (p->col[1][i] == p->region) at = i;
+    int old = p->region;
+    if (at >= 0) p->cur[1] = at;
+    ck_page_fit(p, 0); ck_page_fit(p, 1);
+    p->region = p->n[1] ? p->col[1][p->cur[1]] : -1;
+    if (p->region != old) p->cur[2] = p->scroll[2] = 0;
+    ck_page_fill_region(p);
+    if (p->focus && !p->n[p->focus - 1]) p->focus = 0;
 }
 
-// area: the area to open on (ck_area_from_scenes), -1 for none: the cursor stands on its first entry with its heading at the top of its column; without one the focus is the sidebar
-static inline void ck_page_init(ck_page *p, const ck_table *t, const signed char *state, int area, int vis) {
+// The focus a page opens on: here when it has entries, else the region list, else the sidebar
+static inline int ck_page_first_focus(const ck_page *p) { return p->n[0] ? 1 : p->n[1] ? 2 : 0; }
+
+// here: the area the player is in (ck_area_from_scenes), -1 when unknown. region: the area to highlight in the list, -1 for its first
+static inline void ck_page_init(ck_page *p, const ck_table *t, const signed char *state, int here, int region, int vis) {
     memset(p, 0, sizeof *p);
-    p->t = t; p->state = state; p->cat = -1; p->vis = vis;
+    p->t = t; p->state = state; p->cat = -1; p->vis = vis; p->here = here; p->region = region;
     ck_page_refresh(p);
-    if (area < 0) return;
-    for (int c = 0; c < 3; c++)
-        for (int i = 0; i < ck_page_nrows(p, c); i++) {
-            const ck_row *r = ck_page_row(p, c, i);
-            if (r->heading && r->idx == area && ck_page_is_entry(p, c, i + 1)) {
-                p->focus = c + 1; p->cur[c] = i + 1; p->scroll[c] = i;
-                ck_page_fit(p, c);
-                return;
-            }
-        }
+    p->focus = ck_page_first_focus(p);
 }
 
-static inline void ck_page_free(ck_page *p) { free(p->rows); memset(p, 0, sizeof *p); }
+// The player moved to another area while the page shows
+static inline void ck_page_set_here(ck_page *p, int here) {
+    if (here == p->here) return;
+    p->here = here; p->cur[0] = p->scroll[0] = 0;
+    ck_page_refresh(p);
+}
 
-// The entry under the cursor, -1 when the focus is the sidebar (or the column is empty)
+static inline void ck_page_free(ck_page *p) { for (int c = 0; c < 3; c++) free(p->col[c]); memset(p, 0, sizeof *p); }
+
+// The entry under the cursor (columns 0 and 2), -1 otherwise
 static inline int ck_page_selected(const ck_page *p) {
-    if (!p->focus) return -1;
+    if (p->focus != 1 && p->focus != 3) return -1;
     int c = p->focus - 1;
-    return ck_page_is_entry(p, c, p->cur[c]) ? ck_page_row(p, c, p->cur[c])->idx : -1;
+    return p->n[c] ? p->col[c][p->cur[c]] : -1;
 }
 
-static inline void ck_page_nav(ck_page *p, int key) {
+// Moves the region list's cursor to item i (a click, the wheel, Up and Down)
+static inline void ck_page_pick_region(ck_page *p, int i) {
+    if (!p->n[1]) return;
+    p->cur[1] = i; ck_page_fit(p, 1);
+    int a = p->col[1][p->cur[1]];
+    if (a != p->region) { p->region = a; p->cur[2] = p->scroll[2] = 0; ck_page_fill_region(p); }
+}
+
+// One key. Returns 0 when the page does not use it: B (CK_BACK) anywhere but the highlighted region's column, which the front end takes as "close"
+static inline int ck_page_nav(ck_page *p, int key) {
     int nside = p->t->ncats + 2;
+    if (key == CK_BACK) { if (p->focus == 3) { p->focus = 2; return 1; } return 0; }
     if (!p->focus) {
         switch (key) {
         case CK_UP: if (p->side > 0) p->side--; break;
         case CK_DOWN: if (p->side < nside - 1) p->side++; break;
-        case CK_RIGHT: for (int c = 0; c < 3; c++) if (ck_page_nrows(p, c)) { p->focus = c + 1; break; } break;
+        case CK_RIGHT: p->focus = ck_page_first_focus(p); break;
         case CK_ACCEPT:
-            if (p->side == nside - 1) { p->hide = !p->hide; ck_page_refresh(p); }
-            else {
-                p->cat = p->side - 1;
-                for (int c = 0; c < 3; c++) p->cur[c] = p->scroll[c] = 0;
-                ck_page_refresh(p);
-            }
+            if (p->side == nside - 1) p->hide = !p->hide;
+            else { p->cat = p->side - 1; p->cur[0] = p->scroll[0] = p->cur[2] = p->scroll[2] = 0; }
+            ck_page_refresh(p);
             break;
         }
-        return;
+        return 1;
     }
     int c = p->focus - 1;
     switch (key) {
     case CK_UP: case CK_DOWN: {
-        int d = key == CK_UP ? -1 : 1;
-        for (int i = p->cur[c] + d; i >= 0 && i < ck_page_nrows(p, c); i += d)
-            if (ck_page_is_entry(p, c, i)) { p->cur[c] = i; ck_page_fit(p, c); break; }
+        int to = p->cur[c] + (key == CK_UP ? -1 : 1);
+        if (to < 0 || to >= p->n[c]) break;
+        if (c == 1) ck_page_pick_region(p, to); else { p->cur[c] = to; ck_page_fit(p, c); }
         break; }
     case CK_LEFT: {
         int to = 0;
-        for (int k = c - 1; k >= 0; k--) if (ck_page_nrows(p, k)) { to = k + 1; break; }
+        for (int k = c - 1; k >= 0; k--) if (p->n[k]) { to = k + 1; break; }
         p->focus = to;
         break; }
-    case CK_RIGHT:
-        for (int k = c + 1; k < 3; k++) if (ck_page_nrows(p, k)) { p->focus = k + 1; break; }
+    case CK_RIGHT: case CK_ACCEPT:
+        if (key == CK_ACCEPT && c != 1) break;
+        for (int k = c + 1; k < 3; k++) if (p->n[k]) { p->focus = k + 1; break; }
         break;
     }
+    return 1;
 }
 
 // Hold-to-accelerate for Up and Down (and any key): the caller ticks it with the direction held now (or -1), and takes that many steps (ck_page_nav) each time. A press steps at once,
@@ -492,39 +503,21 @@ static inline int ck_repeat_step(ck_repeat *r, double now, int dir) {
     return n;
 }
 
-// ---- the tab decisions
-// The game draws its own pause menu with four tabs (Collection, Equipment, Items, System) and the host draws Checklist between Items and System. The game stays on Items while the page
-// shows. ck_tab_step runs once per frame while the pause menu may be open, with what the host could read (menu_open, the game's current tab) and the pad's new presses
-// (edges, CK_PAD_* bits), and answers whether the page is shown, which presses the game still gets (pass) and which the page takes (page).
-//   - R on Items enters Checklist and is swallowed (so is an L pressed with it);
-//   - on Checklist R is forwarded (the game goes from Items to System, the page goes off) and L leaves the page without reaching the game (which is still on Items);
-//   - B is the game's (it closes the menu); every other press goes to the page and never to the game;
-//   - the menu closing, or the game being on another tab, hides the page;
-//   - when the tab cannot be read (CK_TAB_UNKNOWN) ZR in the pause menu toggles the page, which then takes everything except B until ZR or the menu closes.
-typedef enum { CK_TAB_UNKNOWN, CK_TAB_COLLECTION, CK_TAB_EQUIPMENT, CK_TAB_ITEMS, CK_TAB_SYSTEM } ck_gametab;
+// ---- the overlay toggle
+// The page is an overlay over the game, shown and hidden by a toggle (the front end's: a DualSense's mute button, the Window menu, DM_CTL `checklist`). While it shows, every
+// press is the page's and none reaches the game; while it is hidden the game gets everything. ck_tab_step runs with the pad's new presses (edges, CK_PAD_* bits).
 enum {
     CK_PAD_A = 1u << 0, CK_PAD_B = 1u << 1, CK_PAD_X = 1u << 2, CK_PAD_Y = 1u << 3, CK_PAD_L = 1u << 4, CK_PAD_R = 1u << 5, CK_PAD_ZL = 1u << 6, CK_PAD_ZR = 1u << 7,
     CK_PAD_UP = 1u << 8, CK_PAD_DOWN = 1u << 9, CK_PAD_LEFT = 1u << 10, CK_PAD_RIGHT = 1u << 11, CK_PAD_PLUS = 1u << 12, CK_PAD_MINUS = 1u << 13,
 };
-typedef struct { int shown; int via_zr; } ck_tab;                 // start zeroed
+typedef struct { int shown; } ck_tab;                 // start zeroed
 typedef struct { int show; unsigned pass, page; } ck_tab_out;
 
-static inline ck_tab_out ck_tab_step(ck_tab *t, int menu_open, ck_gametab tab, unsigned edges) {
-    ck_tab_out o = { 0, edges, 0 };
-    if (!menu_open) { t->shown = t->via_zr = 0; return o; }
-    if (t->shown && t->via_zr) {
-        if (edges & CK_PAD_ZR) { t->shown = t->via_zr = 0; o.pass = edges & CK_PAD_B; return o; }
-        o.show = 1; o.pass = edges & CK_PAD_B; o.page = edges & ~(unsigned)CK_PAD_B;
-        return o;
-    }
-    if (t->shown) {
-        if (tab != CK_TAB_ITEMS && tab != CK_TAB_UNKNOWN) { t->shown = 0; return o; }
-        if (edges & CK_PAD_R) { t->shown = 0; o.pass = CK_PAD_R; return o; }          // the game moves from Items to System
-        if (edges & CK_PAD_L) { t->shown = 0; o.pass = 0; return o; }                 // back to Items: the game is still there
-        o.show = 1; o.pass = edges & CK_PAD_B; o.page = edges & ~(unsigned)CK_PAD_B;
-        return o;
-    }
-    if (tab == CK_TAB_ITEMS && (edges & CK_PAD_R)) { t->shown = 1; o.show = 1; o.pass = edges & ~(unsigned)(CK_PAD_R | CK_PAD_L); return o; }
-    if (tab == CK_TAB_UNKNOWN && (edges & CK_PAD_ZR)) { t->shown = t->via_zr = 1; o.show = 1; o.pass = edges & ~(unsigned)CK_PAD_ZR; return o; }
+static inline void ck_tab_set(ck_tab *t, int shown) { t->shown = shown != 0; }
+static inline ck_tab_out ck_tab_step(const ck_tab *t, unsigned edges) {
+    ck_tab_out o = { t->shown, t->shown ? 0 : edges, t->shown ? edges : 0 };
     return o;
 }
+
+// The pause menu's tabs as oot_reader.h reads them (oot_pause, a diagnostic since the page became an overlay)
+typedef enum { CK_TAB_UNKNOWN, CK_TAB_COLLECTION, CK_TAB_EQUIPMENT, CK_TAB_ITEMS, CK_TAB_SYSTEM } ck_gametab;

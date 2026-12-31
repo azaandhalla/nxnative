@@ -804,6 +804,13 @@ checklistinput: $(B)/t_checklist_input
 $(B)/t_checklist_input: t_checklist_input.c ../checklist_input.h ../checklist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_checklist_input.c
 
+.PHONY: dsbuttons
+run: dsbuttons
+dsbuttons: $(B)/t_ds5_buttons
+	$(B)/t_ds5_buttons
+$(B)/t_ds5_buttons: t_ds5_buttons.c ../ds5_buttons.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_ds5_buttons.c
+
 .PHONY: ootreader
 run: ootreader
 ootreader: $(B)/t_oot_reader
