@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 08
+Blocked by: 08, 10
 
 Spec: `.scratch/oot-checklist/spec.md` (Testing Decisions → In game; Further Notes → docs). AGENTS.md rules for notes, reference entries, symptom index, regress check.
 

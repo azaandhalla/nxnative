@@ -2,7 +2,7 @@
 
 Status: ready-for-agent
 Type: task
-Blocked by: 05, 06, 07
+Blocked by: 05, 06, 07 (10 for the tab signal; integrate it when it lands, ZR fallback until then)
 
 Spec: `.scratch/oot-checklist/spec.md` (Mac front end, DM_CTL, Switches; user stories 1–6, 13–14, 26–30, 43–47, 60–61).
 
