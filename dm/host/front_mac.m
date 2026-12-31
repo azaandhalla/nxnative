@@ -2537,6 +2537,7 @@ void front_run(void (*guest)(void)) {
         if (g_focus_keep) LOG("front end: keeping guest focus while the game window is up");
         DmGameView *v = [[DmGameView alloc] initWithFrame:r];
         win.contentView = v;
+        { void ck_front_start(NSWindow *w); ck_front_start(win); }   // the Checklist page of Ocarina of Time (checklist_front.m); stays off without its table
         v.pauseOnFocusLoss = front_mac_pause_on_focus_loss(getenv("DM_PAUSE_ON_FOCUS_LOSS"), g_focus_keep) != 0;
         v.keepOnTop = want_top != FRONT_MAC_TOP_OFF;
         v.syncKeepOnTop = ^(BOOL on) {
@@ -2702,6 +2703,11 @@ void front_run(void (*guest)(void)) {
         NSMenuItem *ts = [wm addItemWithTitle:@"Take Screenshot" action:@selector(takeScreenshot:) keyEquivalent:@"s"];
         ts.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; ts.target = g_shot_target;
         [wm addItemWithTitle:@"Show Screenshots" action:@selector(showScreenshots:) keyEquivalent:@""].target = g_shot_target;
+        { int ck_front_active(void); id ck_front_menu_target(void);   // a diagnostic way to show the Checklist page without the pause menu (checklist_front.m)
+          if (ck_front_active()) {
+              NSMenuItem *cl = [wm addItemWithTitle:@"Show Checklist Page" action:@selector(toggleChecklist:) keyEquivalent:@"l"];
+              cl.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift; cl.target = ck_front_menu_target();
+          } }
         NSApp.mainMenu = bar;
         if (want_fs) {
             g_fs_asked = CACurrentMediaTime(); g_fs_starting = 1;   // front_screen_settling: the display link waits for fullscreen

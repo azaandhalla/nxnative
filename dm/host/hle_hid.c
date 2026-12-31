@@ -88,12 +88,25 @@ static void src_wait(_Atomic uint64_t *btn, _Atomic uint64_t *latch) {
     while (!atomic_compare_exchange_weak(btn, &old, (old & ~BTN_BITS) | (old & BTN_BITS) << BTN_WAIT)) {}
     atomic_store(latch, 0);
 }
+// A front end's gate on player 1's keyboard (src 0) and controller (src 1) state before it is published (the Mac checklist page takes presses from the game, checklist_front.m)
+static _Atomic(dm_input_filter_fn) g_input_filter;
+void dm_input_set_filter(dm_input_filter_fn f) { atomic_store(&g_input_filter, f); }
+static uint64_t filtered(int src, uint64_t buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
+    dm_input_filter_fn f = atomic_load(&g_input_filter);
+    if (!f) return buttons;
+    int32_t a[4] = { *lx, *ly, *rx, *ry };
+    buttons = f(src, buttons, a);
+    *lx = a[0]; *ly = a[1]; *rx = a[2]; *ry = a[3];
+    return buttons;
+}
 void dm_input_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
+    buttons = filtered(0, buttons, &lx, &ly, &rx, &ry);
     atomic_fetch_or(&g_peek_latch, src_set(&g_btn, &g_latch, buttons)); atomic_store(&g_axes, pack(lx, ly, rx, ry));
     shake_note();
 }
 void dm_pad_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     if (p < 0 || p >= DM_PLAYERS) return;
+    if (!p) buttons = filtered(1, buttons, &lx, &ly, &rx, &ry);
     atomic_fetch_or(&g_peek_latch, src_set(&g_pad_btn[p], &g_pad_latch[p], buttons)); atomic_store(&g_pad_axes[p], pack(lx, ly, rx, ry));
     if (!p) shake_note();
 }
@@ -314,9 +327,11 @@ void hid_keys_init(void) {
 //   saves a host texture's level 0 raw, every slice (a cube's six faces, a 3D texture's depth slices) (nvn_mtl.m dm_gfx_texraw), "addr <hex address>" logs what the host knows of a guest
 //   address (nvn_mtl.m dm_gfx_addr_note: its memory pool, a texture's storage, a recorded GPU write, the raw memory table, a sparse pool's page), "drag <x0> <y0> <x1> <y1> [seconds=0.3]" moves one finger in a straight line between the two normalized picture
 //   points over that time and lifts it (the touch screen's pans and swipes, hle_touch.c gesture_sample), "dump" logs what each guest thread waits on and the graphics wait points
-//   (crash_dump_now, as the iOS app's DM_LOG_PORT dump; scripts/regress.py asks for it before stopping a hung game), "program <n>" makes oe::ExecuteProgram(n) with no parameters (a multi-program application's way between its programs, headless), "webshot <path>" saves the offline page shown as a PNG, "#…" is ignored.
+//   (crash_dump_now, as the iOS app's DM_LOG_PORT dump; scripts/regress.py asks for it before stopping a hung game), "program <n>" makes oe::ExecuteProgram(n) with no parameters (a multi-program application's way between its programs, headless), "webshot <path>" saves the offline page shown as a PNG, "windowshot <path>" saves the game window with the front end's overlays (the Checklist page and its tab bar, the quit prompt) as a PNG (Mac; `shot` saves the game's picture alone), "checklist" shows or hides the Checklist page (Mac, Ocarina of Time; for testing it without the pause menu's tab signal), "#…" is ignored.
 //   Look at a screen, decide, press, look again: menus whose timing moves from run to run (loading) need no blind timed script
 __attribute__((weak)) void mtl_hdr_set_requested(int mode) { (void)mode; }   // nvn_mtl.m; host tests without graphics stay no-ops
+__attribute__((weak)) void ck_front_toggle(void) { LOG("DM_CTL: checklist: no Checklist page in this front end"); }   // checklist_front.m (Mac)
+__attribute__((weak)) void ck_front_window_shot(const char *path) { (void)path; LOG("DM_CTL: windowshot: this front end has no game window to save"); }
 static void *ctl_main(void *arg) {
     const char *path = arg; long off = 0; char line[1100];
     if (getenv("DM_PREV_PROGRAM") || getenv("DM_RELAUNCH")) {   // oe::ExecuteProgram or oe::RequestToRelaunchApplication started this program in the last one's place: that program acted on what the file holds
@@ -334,6 +349,8 @@ static void *ctl_main(void *arg) {
                 if (!strcmp(line, "dump")) { crash_dump_now("DM_CTL dump"); continue; }
                 if (!strncmp(line, "atrace ", 7)) { void probe_atrace(uint64_t lo, uint64_t n); char *e2; uint64_t a = strtoull(line + 7, &e2, 16); probe_atrace(a, strtoull(e2, NULL, 0)); continue; }   // probe.c
                 if (!strncmp(line, "program ", 8)) { void dm_oe_execute(int index, const void *param, size_t n); LOG("DM_CTL: oe::ExecuteProgram(%d)", atoi(line + 8)); dm_oe_execute(atoi(line + 8), NULL, 0); continue; }
+                if (!strcmp(line, "checklist")) { void ck_front_toggle(void); ck_front_toggle(); continue; }   // the Checklist page on or off, as the Window menu's ⌘⇧L does (checklist_front.m)
+                if (!strncmp(line, "windowshot ", 11)) { void ck_front_window_shot(const char *path); ck_front_window_shot(line + 11); continue; }
                 if (!strncmp(line, "webshot ", 8)) { void front_web_shot(const char *path); front_web_shot(line + 8); continue; }
                 if (!strncmp(line, "shot ", 5)) { dm_gfx_shot_at(1, line + 5); LOG("DM_CTL: screenshot of the next frame → %s", line + 5); continue; }
                 if (!strncmp(line, "texlist ", 8)) { void dm_gfx_texlist(int target); dm_gfx_texlist(atoi(line + 8)); continue; }

@@ -30,6 +30,7 @@ DM_CHEATS_ANY_BUILD	switch	`1` loads a cheat file written for another build of t
 DM_CHEATS_DEBUG	diagnostic	Logs every memory write a cheat makes and the cheat file context the menu's "another version" rows come from
 DM_CHEATS_ON	switch	Comma-separated cheat names turned on at launch, besides the saved per-build enabled states
 DM_CHEATS_WINDOW	switch	`1` opens the Mac Cheats panel beside the game from the start
+DM_CHECKLIST	diagnostic	`0` turns off the Checklist tab of Ocarina of Time on the Mac (on whenever the profile has the table and `main` is the 1.1.1 build; `checklist_front.m`): the pause menu's input is then never gated and nothing is drawn
 DM_CHECKLIST_DIR	path	Folder of the Checklist tab's files (`checklist.tsv`, `icons/` with `icons.tsv`, `font.otf`, `font_medium.otf`; made at pack time by `dm/tools/oot_checklist_assets.py`): the NSP script's Mac run command sets it to `<build folder>/checklist` for a profile with a `checklist.tsv`, the Mac app's launcher to `Resources/checklist` when present
 DM_CONTROL_NACP	path	The game's control data, `control.nacp` (default: `control.nacp` beside the RomFS, as in the NSP script's extraction folder and the Mac app's Resources); the iOS app sets it to its `dm/control.nacp`. The host answers `fs::GetCacheStorageMax` from it
 DM_COPY_GAME_RESOURCES	switch	`NO` skips the Xcode build phase that copies the game's resources into the app (`stage_resources.sh`, on by default); `build_ipa.sh` sets it for its unsigned build, which packs them itself
