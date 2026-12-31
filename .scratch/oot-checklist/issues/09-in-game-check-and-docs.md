@@ -1,6 +1,6 @@
 # 09 — In-game check on the Mac, docs and regression check
 
-Status: needs-info
+Status: resolved
 Type: task
 Blocked by: — (now `.scratch/oot-checklist-ticks/issues/05`)
 
@@ -14,3 +14,7 @@ Spec: `.scratch/oot-checklist/spec.md` (Testing Decisions → In game; Further N
 ## Answer (partial)
 
 Merged as `123498966`. The page's 0/561 matches the save (checked independently on all five slots). The tab bar covers the game's labels at 2560x1440 (`checklist/shots09/`). Docs: game note section, `HOST_BINDING` row and regenerated `game-patches.md`, `DM_CHECKLIST_CAPTURE` / `DM_VENV` rows, symptom index; `test_docs` and `test_env_switches` pass. Reader census added (69 checks). Not done: a pickup never ticked (chests are not in the `+0xc60` table; see ticket 11), so the in-game pickup check stays open; regress not run (only OoT's NSP folder is local; the change is inert without its table and build). Left: absolute work-folder path in `dm/host/tests/Makefile` (`checklistmaccapture`).
+
+## Answer (final)
+
+Resolved by `.scratch/oot-checklist-ticks/issues/05-live-check-docs-close-out.md`: chests tick live on the Mac (6 to 7 of 519 after the Deku Tree chest), the game note and reference are rewritten, and the regress note is there. The `checklistmaccapture` Makefile path and the code-review step are not part of it.

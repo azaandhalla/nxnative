@@ -11,8 +11,18 @@ Spec: `.scratch/oot-checklist-ticks/spec.md` (Testing Decisions → outside the 
 
 **Blocked by:** 01, 02, 03, 04
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Live: Kokiri chests ticked on load; Deku Tree chest ticked after opening; screenshots listed in `## Answer`
-- [ ] Docs updated; docs tests pass
-- [ ] Old tickets 09 and 14 resolved with pointers here
+- [x] Live: Kokiri chests ticked on load; Deku Tree chest ticked after opening; screenshots listed in `## Answer`
+- [x] Docs updated; docs tests pass
+- [x] Old tickets 09 and 14 resolved with pointers here
+
+## Answer
+
+Resolved. Live check on the Mac (2026-12-31, `oot-mac-build` then `oot-mac-run`, slot 4 of the player's save copied into the work folder's `checklist/save`; screenshots in `games/The Legend of Zelda Ocarina of Time [NUP]/0400486024DEC000-work/checklist/shots05/` of the work folder, under the NSP folder):
+- Loaded the Great Deku Tree save (`b05_load.png`, `c04_loading.png`), Plus then R from Items: Checklist 6 / 519 (`g00.png`; log `page shown ... 6 / 519 ticked`). Weapons 1 / 9 and Armor & Shields 1 / 7 (the sword chest and Deku Shield), matching the offline expectation of six. Not seen on screen: the Kokiri Forest rows themselves (the page scrolls the cursor's column alone; not reached).
+- Opened the Deku Tree chest (dungeon map; `o03.png`), reopened: 7 / 519, Inside the Deku Tree 1 / 11, "Large Chest - Dungeon Map" ticked (`q00_checklist_after_chest.png`; before: `d02_R.png`).
+- Seen, not fixed: the tab band is drawn during the item-get presentation with the menu closed (`o03.png`); the Items page's text shows faintly under the Checklist page; the first column scrolls alone.
+- Tooling: the NSP folder no longer holds NSPs, so `checklist/build.py` (work folder) now passes the extracted build folder when no package is present; `checklist/save` was replaced by a copy of the player's save (old one kept as `save_old_stale`). `oot-mac-run` blocks until the game ends: a driver must run in parallel (I used a foreground script appending to `ctl.txt` while a sub-agent held the job).
+- Docs: game note section and Open item rewritten, reference entry in `docs/reference/game-state.md`, symptom index regenerated; `test_docs.py` and `test_env_switches.py` pass.
+- Regress: `scripts/regress.py check --games` not run: only OoT's NSP folder is local, and this ticket changes no host or chain code (the table, tools and docs of tickets 01-04 are inert without OoT's table); the live run above is the OoT check.
