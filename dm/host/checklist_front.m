@@ -173,7 +173,20 @@ static void page_open(void) {
     [C.view reload];
     [C.root addSubview:C.view];
     C.polled = CACurrentMediaTime(); C.rep.dir = -1;
-    LOG("checklist: page shown (area %s)", area >= 0 ? C.t.areas[area] : "none known");
+    int idn = 0, idp = 0;   // `collected` rules whose id the game's table has
+    for (int i = 0; i < C.t.n; i++) {
+        const ck_rule *ru = &C.t.e[i].rule;
+        int na = ru->kind == CK_R_ANY ? ru->nalt : 1;
+        for (int k = 0; k < na; k++) {
+            const ck_atom *at = ru->kind == CK_R_ANY ? &ru->alt[k] : NULL;
+            uint64_t id = at ? (at->kind == CK_R_COLLECTED ? at->id : 0) : (ru->kind == CK_R_COLLECTED ? ru->id : 0);
+            if (id) { idn++; int pr = oot_id_present(&C.rd, id); idp += pr == 1; }
+        }
+    }
+    LOG("checklist: %d of the %d `collected` ids have an entry in the game's table", idp, idn);
+    oot_census cs; ck_counts all = ck_count(&C.t, C.st, -1, -1); int unk = 0; for (int i = 0; i < C.t.n; i++) unk += C.st[i] == CK_UNKNOWN;
+    if (oot_table_census(&C.rd, &cs)) LOG("checklist: page shown (area %s): %d / %d ticked (%d unknown); the game's table holds %u entries, %u collected (%u non-zero), first collected id %llu; entries with a non-zero byte at +8..+15: %u %u %u %u %u %u %u %u", area >= 0 ? C.t.areas[area] : "none known", all.done, all.total, unk, cs.n, cs.collected, cs.nonzero, (unsigned long long)cs.first_collected, cs.nz[0], cs.nz[1], cs.nz[2], cs.nz[3], cs.nz[4], cs.nz[5], cs.nz[6], cs.nz[7]);
+    else LOG("checklist: page shown (area %s): %d / %d ticked (%d unknown); the game's table is unreadable", area >= 0 ? C.t.areas[area] : "none known", all.done, all.total, unk);
 }
 static void page_close(void) {
     [C.view removeFromSuperview]; C.view = nil;

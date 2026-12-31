@@ -158,6 +158,38 @@ static inline int oot_collected_once(const oot_reader *r, uint64_t id) {
 }
 static inline int oot_collected(void *c, uint64_t id) { const oot_reader *r = c; OOT_TWICE(int, CK_UNKNOWN, oot_collected_once(r, id)); }
 
+// A census of the whole collected table (one pass, for the log line when the page opens): entries, entries with the byte at +12 equal to 1,
+// entries with it non-zero, and the first collected id. 0 when the table is unreadable.
+typedef struct { uint32_t n, collected, nonzero; uint64_t first_collected; uint32_t nz[8]; } oot_census;   // nz[k]: entries whose byte at +8+k is non-zero
+static inline int oot_table_census(const oot_reader *r, oot_census *c) {
+    uint64_t mgr, tab; uint32_t n;
+    memset(c, 0, sizeof *c);
+    if (!oot_mgr(r, &mgr) || !oot_rd(r, mgr + OOT_OFF_COUNT, &n, 4) || !oot_rd(r, mgr + OOT_OFF_TABLE, &tab, 8) || !n || n > (1u << 24) || !tab) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t e[16];
+        if (!oot_rd(r, tab + (uint64_t)i * 16, e, 16)) { memset(c, 0, sizeof *c); return 0; }
+        if (e[12] == 1 && !c->collected++) memcpy(&c->first_collected, e, 8);
+        if (e[12]) c->nonzero++;
+        for (int k = 0; k < 8; k++) c->nz[k] += e[8 + k] != 0;
+    }
+    c->n = n;
+    return 1;
+}
+
+// 1 when the id has an entry in the collected table, 0 when it has none, CK_UNKNOWN when the table is unreadable (diagnostic)
+static inline int oot_id_present(const oot_reader *r, uint64_t id) {
+    uint64_t mgr, tab; uint32_t n;
+    if (!oot_mgr(r, &mgr) || !oot_rd(r, mgr + OOT_OFF_COUNT, &n, 4) || !oot_rd(r, mgr + OOT_OFF_TABLE, &tab, 8) || !n || n > (1u << 24) || !tab) return CK_UNKNOWN;
+    uint32_t lo = 0, hi = n;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2; uint64_t k;
+        if (!oot_rd(r, tab + (uint64_t)mid * 16, &k, 8)) return CK_UNKNOWN;
+        if (k == id) return 1;
+        if (k < id) lo = mid + 1; else hi = mid;
+    }
+    return 0;
+}
+
 static inline int oot_bool_once(const oot_reader *r, uint32_t hash) {
     uint64_t mgr, row; uint8_t v;
     if (!oot_mgr(r, &mgr) || !oot_row(r, mgr, OOT_OFF_BOOLS, hash, 0x18, &row) || !oot_rd(r, row + 0x16, &v, 1)) return CK_UNKNOWN;

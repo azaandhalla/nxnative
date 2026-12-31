@@ -151,6 +151,25 @@ int main(void) {
         CHECK(oot_open(&r2, mread, &m, MAIN, TEXT_LEN, OOT_BUILD_ID, why, sizeof why) && r2.slot == MAIN + OOT_MGR_SLOT, "a different base register is no site");
         drop(&m);
     }
+    // table census (logged when the page opens, so a live run can tell "nothing collected" from "wrong byte")
+    {
+        mem m = build(4); oot_reader r = open_ok(&m, NULL); oot_census c;
+        CHECK(oot_table_census(&r, &c) && c.n == 5 && c.collected == 2 && c.nonzero == 2, "census counts the entries and the collected ones");
+        w8(&m, HEAP + 0x10000 + 12, 2);   // an entry whose byte is 2: not collected, but not zero
+        CHECK(oot_table_census(&r, &c) && c.collected == 2 && c.nonzero == 3 && c.first_collected == 20, "census separates byte 1 from other non-zero bytes");
+        CHECK(c.nz[4] == 3 && c.nz[0] == 0, "census counts non-zero bytes per position");
+        w64(&m, MGR, 0); w64(&m, MAIN + 0x4e842a8, 0);
+        CHECK(!oot_table_census(&r, &c), "census of an unreadable table is refused");
+        drop(&m);
+    }
+    // is an id in the table at all (a diagnostic: an id the table lacks can never tick)
+    {
+        mem m = build(4); oot_reader r = open_ok(&m, NULL);
+        CHECK(oot_id_present(&r, 20) == 1 && oot_id_present(&r, 30) == 1 && oot_id_present(&r, 25) == 0 && oot_id_present(&r, 99) == 0, "id present or absent");
+        w64(&m, MGR, 0); w64(&m, MAIN + 0x4e842a8, 0);
+        CHECK(oot_id_present(&r, 20) == CK_UNKNOWN, "an unreadable table says unknown");
+        drop(&m);
+    }
     // collected table: binary search, collected byte, absent ids
     {
         mem m = build(4); oot_reader r = open_ok(&m, NULL); ck_reader k = oot_reader_of(&r);

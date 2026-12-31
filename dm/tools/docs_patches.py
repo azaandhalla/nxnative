@@ -52,6 +52,10 @@ HOST_BINDING = [
      'why': "the game's own display object; the Asian release's function is the global one's 0x13c0 further on, so the rewriter's function match could give the host both releases' "
             "addresses. No PlatinumGames sibling shares the code: none of its sites has an exact match in ASTRAL CHAIN or Bayonetta 1-3 (nso_fnmap, 2026-11-09)",
      'kept': "1.0.3 (v131072) is the newest update of both releases and likely their last: a function match would serve no other build; the rewriter would also need matched rules that write fixups and declare capabilities, a new mechanism (2026-11-09)"}),
+    ('', '', 'e0f3ccfa', {'what': "Ocarina of Time's checklist reader (GameDataMgr, the Plus menu's state) at fixed addresses of 1.1.1's main", 'now': 'build', 'goal': 'game', 'purpose': 'runtime',
+     'checked': "1.1.1 (v131072) main only, where the offsets were found and read live (2026-12-30); 1.1.3 not examined",
+     'why': "the game's own data layout: the GameDataMgr slot has a structural locator (the code that reads `+0xc58` / `+0xc60`) but the pause state is two fixed objects of that build, and a wrong address would show some other object's field as the menu state",
+     'kept': "no other build is registered for the checklist; a new build gets nothing from the fixed offsets (the reader is off with one log line) until its addresses are carried over with nso_fnmap and checked by disassembly"}),
 ]
 # Translator rules keyed by one shader's code hash: (the start of the rule's comment, entry)
 SHADER_BINDING = [
