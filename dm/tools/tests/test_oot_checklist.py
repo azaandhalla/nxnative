@@ -228,6 +228,28 @@ class BuilderTest(unittest.TestCase):
 
     # ---- outputs
 
+    # ---- the community icons
+
+    def test_the_community_icons_of_present_categories_are_exported_from_the_pinned_commit_beside_the_table(self):
+        self.table()
+        d = self.out.parent / 'checklist_icons'
+        self.assertEqual((d / 'silver_rupees.png').read_bytes(), b'SILVER')
+        self.assertFalse((d / 'big_poes.png').exists())         # no Big Poes entry in the fixture
+        import hashlib
+        row = [l.split('\t') for l in (d / 'checklist_icons.tsv').read_text().splitlines() if l and not l.startswith('#')]
+        self.assertEqual(row, [['Silver Rupees', 'silver_rupees.png', hashlib.sha256(b'SILVER').hexdigest(), 'icons/silver.png']])
+
+    def test_the_report_names_the_community_icons(self):
+        code, out, err = self.go()
+        self.assertIn('community icon Silver Rupees: heros-chronicle icons/silver.png', out)
+
+    def test_a_community_icon_missing_at_the_pinned_commit_fails_and_writes_nothing(self):
+        b = dataclasses.replace(self.w.build, community_icons={'Silver Rupees': 'icons/nope.png'})
+        code, out, err = self.go(b)
+        self.assertEqual(code, 1)
+        self.assertIn('icons/nope.png', err)
+        self.assertFalse(self.out.exists())
+
     def test_the_output_is_deterministic(self):
         a = self.table()
         a2 = self.notices.read_bytes()

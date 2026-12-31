@@ -3,7 +3,7 @@
 // dmhost) gets EPERM on every open on a removable volume, with no prompt, signed or not. The launcher forwards SIGTERM / SIGINT / SIGHUP to the host and returns its exit code.
 // Bundle layout: the signed data bundles in Contents/PlugIns hold RomFS (GameData), shader libraries (ShaderLibraries), DLC (AddOnContent), the pipeline archive (PipelineArchive) and
 // other programs' RomFS (GameDataPrograms) (pack_app.py). Older apps hold them in Contents/Resources. Resources/dm holds the rewritten modules, the shader tables and pairs, font/ and env.txt;
-// Resources/control.nacp and Resources/html stay in Resources (passed as DM_CONTROL_NACP and DM_HTML). Saves, the pipeline list and temporary files go to ~/Library/Application Support/nxnative/<title ID>/, the host's output to ~/Library/Logs/nxnative/<title ID>.log
+// Resources/control.nacp and Resources/html and Resources/checklist stay in Resources (passed as DM_CONTROL_NACP, DM_HTML and DM_CHECKLIST_DIR). Saves, the pipeline list and temporary files go to ~/Library/Application Support/nxnative/<title ID>/, the host's output to ~/Library/Logs/nxnative/<title ID>.log
 // (the previous run's kept as <title ID>.prev.log). Environment switches: one KEY=VALUE per line in <Application Support folder>/env.txt, then Resources/dm/env.txt (the first one wins; neither
 // replaces a variable already set), as the iOS app reads Documents/env.txt and dm/env.txt. Then dm/mac/Launcher.swift (sharing dm/ios/Sources/LauncherSettings.swift's LauncherModel)
 // resolves the app's settings from Resources/dm/launcher.json: saved choices (launcher.<VAR> strings in the app's preferences domain, checked against launcher.json; DM_SAVED_CHOICES=0
@@ -410,6 +410,7 @@ int main(int argc, char **argv) {
     if (bundle_directory(p, sizeof p, contents, res, "GameDataPrograms", "romfs_programs")) setenv("DM_ROMFS_PROGRAMS", p, 0);
     snprintf(p, sizeof p, "%s/control.nacp", res); if (!stat(p, &st) && S_ISREG(st.st_mode)) setenv("DM_CONTROL_NACP", p, 0);
     snprintf(p, sizeof p, "%s/html", res); if (!stat(p, &st) && S_ISDIR(st.st_mode)) setenv("DM_HTML", p, 0);
+    snprintf(p, sizeof p, "%s/checklist", res); if (!stat(p, &st) && S_ISDIR(st.st_mode)) setenv("DM_CHECKLIST_DIR", p, 0);   // the Checklist tab's table, icons and fonts
     if (*lang) setenv("DM_LANG", lang, 0);
     setenv("DM_WINDOW", "1", 0); setenv("DM_AUDIO", "1", 0);
     programs_table(contents, res, sup);

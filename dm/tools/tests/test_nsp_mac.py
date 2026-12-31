@@ -653,6 +653,38 @@ class EnvFile(Base):
         self.assertEqual(parts2['env']['DM_ROMFS_OVERLAY'], '/user/first:/mods/a:/mods/b')
         self.assertIn('DM_ROMFS_OVERLAY=/user/first:/mods/a:/mods/b', cmd2)
 
+    def run_mac(self, table_dir, fake):
+        work, game, patched = self.tmp / 'work', self.tmp / 'game', self.tmp / 'patched'
+        for d in (work, game / 'RomFS', patched): d.mkdir(parents=True, exist_ok=True)
+        g = types.SimpleNamespace(table=lambda n: table_dir / n, get={}.get)
+        parts = {}
+        with mock.patch.object(nsp, 'run', fake):
+            nsp.mac_run(work, game, patched, self.tmp / 'dmhost', self.tmp / 'font', self.tmp / 'msl', None, 'vulkan', 'en-US', {}, self.logs, g, parts=parts, romfs=self.tmp / 'RomFS.img')
+        return work, parts['env']
+
+    def test_mac_run_gets_the_checklist_folder_of_a_profile_that_has_the_table(self):
+        prof = self.tmp / 'profile'; prof.mkdir(); (prof / 'checklist.tsv').write_text('table\n')
+        calls = []
+        def fake(cmd, log, env=None, cwd=None, on_line=None, ok=(), fatal=True):
+            calls.append([str(c) for c in cmd]); out = Path(cmd[cmd.index('--out') + 1]); out.mkdir(parents=True, exist_ok=True); (out / 'checklist.tsv').write_text('table\n'); return 0
+        work, env = self.run_mac(prof, fake)
+        self.assertEqual(env['DM_CHECKLIST_DIR'], work / 'checklist')
+        self.assertEqual(len(calls), 1)
+        c = calls[0]
+        self.assertEqual(Path(c[1]).name, 'oot_checklist_assets.py')
+        self.assertEqual((c[c.index('--romfs') + 1], c[c.index('--profile') + 1], c[c.index('--out') + 1]), (str(self.tmp / 'RomFS.img'), str(prof), str(work / 'checklist')))
+
+    def test_a_profile_without_the_table_packs_as_before(self):
+        calls = []
+        work, env = self.run_mac(self.tmp / 'none', lambda *a, **k: calls.append(a) or 0)
+        self.assertNotIn('DM_CHECKLIST_DIR', env)
+        self.assertEqual(calls, [])
+
+    def test_a_failing_asset_tool_leaves_the_tab_off_and_the_pack_goes_on(self):
+        prof = self.tmp / 'profile'; prof.mkdir(); (prof / 'checklist.tsv').write_text('table\n')
+        work, env = self.run_mac(prof, lambda *a, **k: 3)
+        self.assertNotIn('DM_CHECKLIST_DIR', env)
+
 
 if __name__ == '__main__':
     unittest.main()

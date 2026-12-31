@@ -375,6 +375,20 @@ Pack it with `scripts/build_ipa_from_nsp.py ... --romfs-overlay "<NSP folder>/mo
 
 **Open.** Controller illustrations on the controls screens (`Controller_*`, `ControllerGuide_*`) still show a Switch controller; redrawing a PS5 pad is separate art work. Whether the game checks font or texture integrity beyond the size table, whether any `.buil` layout sizes icon panes from glyph metrics, and whether the ocarina plate colours come from pane colours rather than the textures are unconfirmed; the in-game check is listed under [Open](#open).
 
+## Collectibles checklist (Mac)
+
+The Checklist tab's data and look (the rest of this section is for the tab itself and is written with the in-game check; spec: `.scratch/oot-checklist/spec.md`).
+
+**Icons and font at pack time (current, 1.1.1 only).** `dm/tools/oot_checklist_assets.py` (run by the NSP script's Mac run command and Mac app stage, which carry its output as `<build folder>/checklist/`, passed to the host as `DM_CHECKLIST_DIR`, in the app `Resources/checklist`) reads `checklist.tsv` and writes one square RGBA PNG per category that has a picture, `icons.tsv` (category, source, file, detail) and the UI font. Sources by category (25), reported by the tool on every pack and in `logs/checklist_assets.log`:
+
+| Source | Categories |
+|---|---|
+| game (13): textures of `UI/Layout2Archive/Common.Product.100...bntx.zs`, ASTC, cropped to the picture | Gold Skulltulas `MapIconCollectSkullSign_00`, Heart Pieces `MapIconCollectHeartPiece_00`, Heart Containers `CollectHeartBase_00`, Bottles `NumDisplayBottleIcon_00`, Ocarina Songs `OcarinaMelodyIcon_00`, Minigames `MapIconMiniGameTarget_00`, Magic Bean Spots `MapIconMagicBean_00`, Masks `MapIconShopMask_00`, Spells `MapIconGreatFairy_00`, Other Treasure and Equipment & Tools `MapIconTreasure_00`, Small Keys `MapIconDoor_01`, Boss Keys `MapIconBoss_01` |
+| Hero's Chronicle (3, MIT): `checklist_icons/`, committed, made by `oot_checklist.py` from the pinned commit with each file's SHA-256 | Silver Rupees, Cows, Fairy Thoughts |
+| text only (9) | Big Poes, Business Scrubs, Weapons, Armor & Shields, Shields, Tools & Quest Items, Capacity & Upgrades, Dungeon Maps, Compasses |
+
+The game's item pictures (weapons, shields, tunics, quest items, maps, compasses) are not in the Common archive, and Hero's Chronicle's `poe.png` and `scrub.png` are on its `stable` branch only, not at the pinned `nightly`. Zelda Notes' SVGs (`Poe`, `Upgrades`, `Weapons`) are unused: nothing in the tool chain rasterizes SVG (open: whether the host's `NSImage` loads them, which would fill Big Poes, Capacity & Upgrades and Weapons). The font is Cetra Display Pro Regular (`font.otf`) and Medium (`font_medium.otf`), the faces the pause menu's body text names in `Font2/Font.Product.100.bfarc` (the headings use the Nin-ZeldaGlyphs fonts, not packed), unwrapped from their bfotf. On another game build (the tool checks the SHA-256 of every file it reads) the game icons and fonts are left out with a `[RED]` line, and the pack goes on.
+
 ## Open
 
 - PS5 prompts: run on the Mac (2026-12-30, 1.1.1, after the two fixes above): boots, loads a save, tutorial dialogs show their glyphs and the Back prompt sits where it should, by the player's eye; no screenshots taken. Still to check on the Mac (English) with the overlay and "Buttons by letter" on: the title menu, pause menu, a tutorial prompt, the action HUD, an ocarina song and dialogue with an inline button; Cross confirms and Circle backs out. Record the result under [PS5 button prompts (mod)](#ps5-button-prompts-mod).

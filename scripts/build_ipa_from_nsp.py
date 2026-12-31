@@ -4406,6 +4406,17 @@ def mac_host(py, repo, work, env, logs, g):
     return host, font
 
 
+def checklist_assets(py, repo, work, game, romfs, g, env, logs):
+    """The Checklist tab's folder of a profile that has a checklist.tsv (<id>_build/checklist: the table and its notices, the category icons, the UI font; dm/tools/oot_checklist_assets.py,
+    which names each category's icon source in logs/checklist_assets.log and leaves out what this build's game files do not have), for the Mac run command (DM_CHECKLIST_DIR) and the Mac
+    app (--checklist). None for a profile without the table, and when the tool fails: the tab is then off, and the pack goes on as before"""
+    table = g.table('checklist.tsv')
+    if not table.is_file(): return None
+    out = work / 'checklist'
+    rc = run([py, repo / 'dm/tools/oot_checklist_assets.py', '--romfs', romfs or rfs.source(game), '--profile', table.parent, '--out', out], logs / 'checklist_assets.log', env=env, fatal=False)
+    return out if rc == 0 and (out / 'checklist.tsv').is_file() else None
+
+
 def mac_run(work, game, patched, host, font, msl, aoc, gfx, lang, env, logs, g, env_file='', partial=False, parts=None, jit=False, nvn_runtime=None, romfs=None, program_index=None, romfs_overlay=''):
     """The command that runs the game in a window with sound after a Mac-only build (PLATFORM 'mac'; docs/development.md, Build by hand (Mac), step 5): its save and temporary storage in
     <id>_build/run (kept from run to run), the extracted RomFS, the Mac shader libraries (msl), the DLC, the profile's shader map (a host outside dm/host does not find it beside itself;
@@ -4417,6 +4428,7 @@ def mac_run(work, game, patched, host, font, msl, aoc, gfx, lang, env, logs, g, 
     renv = {'DM_ROOT': work, 'DM_ROMFS': romfs or rfs.source(game), 'DM_SAVE': rd / 'save', 'DM_TEMP': rd / 'temp', 'DM_MSL_DIR': msl, 'DM_FONT_DIR': font, 'DM_OBSOLETE': work / OBSOLETE}   # the pipeline archive's unused files go there
     if aoc: renv['DM_AOC_DIR'] = aoc
     if gfx == 'nvn': renv['DM_NVN_SHMAP'] = g.table('shader_map.tsv')
+    if checklist := checklist_assets(env.get('DM_PYTHON') or sys.executable, Path(__file__).resolve().parent.parent, work, game, romfs, g, env, logs): renv['DM_CHECKLIST_DIR'] = checklist   # the Checklist tab (pause menu), where the profile has one
     if nvn_runtime:
         renv['DM_NVN_RUNTIME_PYTHON'], renv['DM_NVN_RUNTIME_COMPILER'] = nvn_runtime
     if partial:
@@ -4682,6 +4694,7 @@ def mac_app(py, repo, out, app, work, game, patched, host, font, msl, aoc, gfx, 
                    ('--control-nacp', next((p for p in (control, game / 'control.nacp') if p and Path(p).is_file()), None))):
         if v: cmd += [opt, v]
     for ov in exefs_patch.split_dirs(romfs_overlay): cmd += ['--romfs-overlay', ov]
+    if checklist := checklist_assets(py, repo, work, game, romfs, g, env, logs): cmd += ['--checklist', checklist]
     for n, r in (programs or {}).items(): cmd += ['--program', f'{n}\t{r["patched"]}\t{r["romfs"]}\t{r["msl"]}\t{r["tables"]}\t{r["html"]}']
     if (game / 'html').is_dir(): cmd += ['--html', game / 'html']
     unchanged = False

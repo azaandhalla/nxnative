@@ -223,13 +223,13 @@ class World:
             'data/categories.json': json.dumps([dict(id=i, parent_id=p, name=n, menu_order=o, img=im) for i, p, n, o, im in CATEGORIES]),
             'data/markers.json': json.dumps([dict(id=i, cat=c, area=a, name=n, gameId=g, map='65000', x=0, y=0, text='') for i, c, a, n, g in MARKERS]),
             'packages/core/src/index.mjs': INDEX_MJS, 'LICENSE': ZN_LICENSE, 'data/icons/oot/SilverRupee.svg': '<svg/>'})
-        self.hc_sha = commit_tree(self.hc, {'data/lines.tsv': HC_LINES, 'LICENSE': HC_LICENSE}, ref='refs/remotes/origin/nightly')
+        self.hc_sha = commit_tree(self.hc, {'data/lines.tsv': HC_LINES, 'LICENSE': HC_LICENSE, 'icons/silver.png': 'SILVER', 'icons/poe.png': 'POE'}, ref='refs/remotes/origin/nightly')
         self.write_notes()
         self.write_romfs()
         self.build = Build(
             name='fixture', zn_commit=self.zn_sha, hc_commit=self.hc_sha,
             romfs_hashes={rel: hashlib.sha256((self.romfs / rel).read_bytes()).hexdigest() for rel in self.romfs_files()},
-            exceptions={})
+            exceptions={}, community_icons={'Silver Rupees': 'icons/silver.png', 'Big Poes': 'icons/poe.png'})
 
     def write_notes(self, flag=FLAG_ROWS, chests=CHEST_ROWS, spots=SPOT_ROWS):
         (self.notes / 'flag_rules.tsv').write_text(tsv(FLAG_HEAD, flag))

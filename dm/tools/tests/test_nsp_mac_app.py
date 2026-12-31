@@ -304,6 +304,22 @@ class PackReuse(unittest.TestCase):
         self.assertTrue(moved.is_file()); self.assertFalse(beside.exists())   # a new pack writes it there, not beside the app
         self.assertEqual(sorted(p.name for p in Path(self.args.out).parent.iterdir() if p.name.startswith('Game.app')), ['Game.app'])
 
+    def test_the_checklist_folder_is_packed_into_resources_and_is_part_of_the_reuse_key(self):
+        ck = self.tmp / 'ck'; (ck / 'icons').mkdir(parents=True)
+        (ck / 'checklist.tsv').write_text('table\n'); (ck / 'icons/gold.png').write_bytes(b'png'); (ck / 'font.otf').write_bytes(b'otf')
+        self.args.checklist = str(ck)
+        self.pack()
+        res = Path(self.args.out) / 'Contents/Resources/checklist'
+        self.assertEqual(sorted(str(p.relative_to(res)) for p in res.rglob('*') if p.is_file()), ['checklist.tsv', 'font.otf', 'icons/gold.png'])
+        self.assertEqual((res / 'icons/gold.png').read_bytes(), b'png')
+        self.assert_reused()
+        (ck / 'icons/gold.png').write_bytes(b'another picture')
+        self.assert_repacked()
+        self.assertEqual((res / 'icons/gold.png').read_bytes(), b'another picture')
+        self.args.checklist = None
+        self.assert_repacked()
+        self.assertFalse(res.exists())
+
     def test_save_sync_choice_capability(self):
         self.args.settings = None
         info = pack_app.info_plist(self.args, '26.6', False)
@@ -1461,6 +1477,7 @@ class App(unittest.TestCase):
             (res / name).write_bytes(b'XSym\n' + b'0' * 1062)
         (res / 'control.nacp').write_bytes(bytes(0x4000))
         (res / 'html').mkdir()
+        (res / 'checklist').mkdir()
         (plugins / 'GameDataPrograms.bundle/Contents/Resources/romfs_programs').mkdir(parents=True)
         p = self.launch(app=broken); p.communicate(timeout=30)
         self.assertEqual(p.returncode, 7)
@@ -1471,6 +1488,7 @@ class App(unittest.TestCase):
             self.assertEqual(paths[variable], str(plugins / f'{bundle}.bundle/Contents/Resources' / name))
         self.assertEqual(paths['DM_CONTROL_NACP'], str(res / 'control.nacp'))
         self.assertEqual(paths['DM_HTML'], str(res / 'html'))
+        self.assertEqual(paths['DM_CHECKLIST_DIR'], str(res / 'checklist'))
         # Same when GameData holds a romfs.img image instead of a folder.
         sys.path.insert(0, str(Path(__file__).resolve().parents[1])); import romfs_image
         game_res = plugins / 'GameData.bundle/Contents/Resources'

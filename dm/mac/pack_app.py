@@ -391,6 +391,9 @@ def selected_inputs(a):
     pairs = Path(a.pso_pairs) if a.pso_pairs and not any(p.name == 'pso_pairs.tsv' for p in tables) else None
     fonts = sorted(p for p in Path(a.font).glob('*.ttf') if not detritus(p.name))
     files = [Path(a.host)] + mods + msls + pso + tables + fonts + ([pairs] if pairs else [])
+    if getattr(a, 'checklist', None):
+        if not Path(a.checklist).is_dir(): raise SystemExit(f'no checklist directory at {a.checklist}')
+        files += sorted(p for p in Path(a.checklist).rglob('*') if p.is_file() and not detritus(p.name))   # Resources/checklist: the Checklist tab's table, icons and fonts
     host_profile = Path(a.host).with_name('game_profile.tsv')
     if host_profile.is_file(): files.append(host_profile)
     files += [Path(p) for p in (a.env_file, a.settings, a.icon, a.control_nacp) if p]
@@ -515,8 +518,8 @@ def pack(a):
             if key_file.is_file(): os.replace(key_file, set_aside)
     try:
         a = argparse.Namespace(**vars(a))
-        for name in ('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'env_file', 'settings', 'icon', 'html', 'control_nacp'):
-            if getattr(a, name): setattr(a, name, str(Path(getattr(a, name)).resolve()))
+        for name in ('out', 'host', 'patched', 'romfs', 'msl', 'tables', 'font', 'aoc', 'pso', 'pso_pairs', 'env_file', 'settings', 'icon', 'html', 'control_nacp', 'checklist'):
+            if getattr(a, name, None): setattr(a, name, str(Path(getattr(a, name)).resolve()))
         romfs_overlays = [str(Path(d).resolve()) for d in (getattr(a, 'romfs_overlay', None) or []) if d]
         for d in romfs_overlays:
             if not Path(d).is_dir(): raise SystemExit(f'no such RomFS overlay folder: {d}')
@@ -542,7 +545,7 @@ def pack(a):
         programs = []
         for row in a.program or []:
             n, patched, prom, pmsl, ptab, phtml = row.split('\t')
-            pa = argparse.Namespace(**{**vars(a), 'patched': patched, 'romfs': prom, 'msl': pmsl, 'tables': ptab, 'pso': None, 'pso_pairs': None, 'aoc': None, 'marker': None})
+            pa = argparse.Namespace(**{**vars(a), 'patched': patched, 'romfs': prom, 'msl': pmsl, 'tables': ptab, 'pso': None, 'pso_pairs': None, 'aoc': None, 'marker': None, 'checklist': None})
             pmods, pmsls, _, ptables, _, _, pfiles = selected_inputs(pa)
             pgls = supplemental_gl(pmsl, ptab)
             programs.append((n, Path(prom), pmsl, Path(phtml), pmods, pmsls, ptables, pgls)); files += pfiles + pgls
@@ -618,6 +621,7 @@ def pack(a):
         if fonts: copy(fonts, dm / 'font', False)
         if a.env_file: shutil.copyfile(a.env_file, dm / 'env.txt')
         if a.settings: shutil.copyfile(a.settings, dm / 'launcher.json')
+        if getattr(a, 'checklist', None): copy([Path(a.checklist)], res / 'checklist', False)   # the Checklist tab's files (the launcher passes the folder as DM_CHECKLIST_DIR)
         if a.control_nacp: shutil.copyfile(a.control_nacp, res / 'control.nacp')
         msl_name = a.msl_name or shader_lib.name_of(msl)
         old_app = out if out.is_dir() else None
@@ -670,7 +674,8 @@ def pack(a):
                                f'DM_ROMFS={bundle_ref("GameData", rtop)}', f'DM_MSL_DIR={bundle_ref("ShaderLibraries", "msl")}'] +
                               (['DM_NVN_SHMAP=@R@/dm/shader_map.tsv'] if (dm / 'shader_map.tsv').is_file() else []) +
                               ([f'DM_PSO_BUNDLE={bundle_ref("PipelineArchive", "pso")}'] if pso else []) +
-                              (['DM_HTML=@R@/html'] if has_html else []))]
+                              (['DM_HTML=@R@/html'] if has_html else []) +
+                              (['DM_CHECKLIST_DIR=@R@/checklist'] if (res / 'checklist').is_dir() else []))]
             for n, prom, pmsl, phtml, pmods, _, ptables, _ in programs:
                 pdm, ptop = dm / f'p{n}', f'p{n}/{"romfs.img" if prom.is_file() else "romfs"}'
                 pdm.mkdir(parents=True); copy(pmods, pdm, can_clone(pmods[0], res)); copy(ptables, pdm, False)
@@ -734,6 +739,7 @@ def parse(argv):
     ap.add_argument('--romfs-overlay', action='append', help='mod folder(s) of game files (each a RomFS root, first wins), packed into Mods.bundle as mods/000, mods/001, ...')
     ap.add_argument('--pso', help='the pipeline archive made offline for this Mac (pso_offline.py --platform macos output: <arch>.mtl4a, prebuilt.tsv)')
     ap.add_argument('--pso-pairs', help='pso_pairs.tsv for a profile that has none (the shader split\'s copy)')
+    ap.add_argument('--checklist', help='the Checklist tab\'s folder (oot_checklist_assets.py output: checklist.tsv, icons/, font.otf; Resources/checklist, handed to the host as DM_CHECKLIST_DIR)')
     ap.add_argument('--html', help='the offline HTML pages (nx_extract --html; Resources/html, handed to the host as DM_HTML)')
     ap.add_argument('--program', action='append', help='another program of a game of several programs: index, rewritten modules, RomFS, Mac shader libraries, tables, offline pages (tab-separated)')
     ap.add_argument('--control-nacp', help='the game\'s control data (control.nacp; Resources/control.nacp, handed to the host as DM_CONTROL_NACP)')
