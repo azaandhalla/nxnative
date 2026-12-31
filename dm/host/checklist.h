@@ -289,16 +289,20 @@ static inline void ck_eval(const ck_table *t, const ck_reader *r, signed char *s
     for (int i = 0; i < t->n; i++) state[i] = (signed char)ck_eval_rule(&t->e[i].rule, r);
 }
 
-typedef struct { int done, total; } ck_counts;
+// done and total count the tracked entries; entries counts every entry, untracked ones too; untracked is set when there are entries and all of them are untracked (rule `none`)
+typedef struct { int done, total, entries, untracked; } ck_counts;
 
-// Counts over a category and an area (-1 for all of them). Untracked entries are not counted; an unknown one counts in the total only
+// Counts over a category and an area (-1 for all of them). Untracked entries are not counted in done and total; an unknown one counts in the total only
 static inline ck_counts ck_count(const ck_table *t, const signed char *state, int cat, int area) {
-    ck_counts c = {0, 0};
+    ck_counts c = {0, 0, 0, 0};
     for (int i = 0; i < t->n; i++) {
-        if ((cat >= 0 && t->e[i].cat != cat) || (area >= 0 && t->e[i].area != area) || state[i] == CK_NONE) continue;
+        if ((cat >= 0 && t->e[i].cat != cat) || (area >= 0 && t->e[i].area != area)) continue;
+        c.entries++;
+        if (state[i] == CK_NONE) continue;
         c.total++;
         if (state[i] == CK_DONE) c.done++;
     }
+    c.untracked = c.entries > 0 && c.total == 0;
     return c;
 }
 
@@ -335,6 +339,9 @@ typedef struct {
 
 static inline int ck_page_nrows(const ck_page *p, int col) { return p->start[col + 1] - p->start[col]; }
 static inline const ck_row *ck_page_row(const ck_page *p, int col, int i) { return &p->rows[p->start[col] + i]; }
+
+// Whether a category (an index into the table's categories) holds only untracked entries: the views show its entry count instead of "done / total"
+static inline int ck_page_cat_untracked(const ck_page *p, int cat) { return ck_count(p->t, p->state, cat, -1).untracked; }
 
 // The counts a heading shows: its area within the chosen category (Hide collected does not change them)
 static inline ck_counts ck_page_heading_counts(const ck_page *p, int area) { return ck_count(p->t, p->state, p->cat, area); }

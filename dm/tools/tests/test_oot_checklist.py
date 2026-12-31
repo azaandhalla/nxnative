@@ -72,11 +72,11 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(t['zn:1001'][1:4], ['Kokiri Forest', 'Gold Skulltulas', 'Gold Skulltula - Tree'])
         self.assertNotIn('zn:1007', t)      # a gossip stone
         self.assertNotIn('zn:1008', t)      # a shop
-        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 11)
+        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 13)      # the cow is dropped; the scrub and the minigame stay, untracked
 
     def test_rows_are_sorted_by_area_then_category_menu_order_and_equal_category_names_merge(self):
         r = rows(self.table())
-        cats = ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure']
+        cats = ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']
         areas = []
         for x in r:
             if x[1] not in areas: areas.append(x[1])
@@ -87,7 +87,7 @@ class BuilderTest(unittest.TestCase):
         seen = []
         for x in r:
             if x[2] not in seen: seen.append(x[2])
-        self.assertEqual(seen, ['Gold Skulltulas', 'Heart Pieces', 'Other Treasure', 'Weapons', 'Capacity & Upgrades', 'Ocarina Songs', 'Silver Rupees', 'Boss Keys', 'Small Keys'])
+        self.assertEqual(seen, ['Gold Skulltulas', 'Heart Pieces', 'Other Treasure', 'Business Scrubs', 'Weapons', 'Minigames', 'Capacity & Upgrades', 'Ocarina Songs', 'Silver Rupees', 'Boss Keys', 'Small Keys'])
         self.assertEqual(sorted(seen), sorted(cats))      # "Weapons" of both Zelda Notes categories is one
 
     def test_scene_rows_carry_the_scene_to_area_map(self):
@@ -100,7 +100,7 @@ class BuilderTest(unittest.TestCase):
     def test_category_rows_give_the_sidebar_order_of_zelda_notes_menu_not_of_first_appearance(self):
         text = self.table()
         cats = [l.split('\t')[1:] for l in text.splitlines() if l.startswith('#category\t')]
-        self.assertEqual(cats, [[c] for c in ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure']])
+        self.assertEqual(cats, [[c] for c in ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure', 'Business Scrubs', 'Minigames']])
         seen = []
         for x in rows(text):
             if x[2] not in seen: seen.append(x[2])
@@ -144,6 +144,40 @@ class BuilderTest(unittest.TestCase):
         code, out, err = self.go(b)
         self.assertEqual(code, 1)
         self.assertIn('9999', err)
+
+    # ---- dropped and untracked
+
+    def test_cows_and_trapped_chests_are_dropped(self):
+        t = self.by_id()
+        self.assertNotIn('zn:1014', t)                  # a cow: it gives milk again on every visit
+        self.assertNotIn('xc:2004', t)                  # Obj_TBox_A_04, a trapped chest: nothing in it
+        self.assertIn('xc:2003', t)                     # the other chests of its scene stay
+        self.assertNotIn('Cows', [r[2] for r in t.values()])
+
+    def test_business_scrubs_and_minigames_are_listed_as_untracked_with_a_reason_even_with_an_id_or_a_flag_rule(self):
+        t = self.by_id()
+        self.assertEqual(t['zn:1015'][1:4], ['Kakariko Village', 'Business Scrubs', 'Business Scrub'])
+        self.assertTrue(t['zn:1015'][4].startswith('none ') and len(t['zn:1015'][4]) > 6, t['zn:1015'][4])
+        self.assertTrue(t['zn:1016'][4].startswith('none ') and len(t['zn:1016'][4]) > 6, t['zn:1016'][4])
+        self.assertEqual(t['zn:1016'][2], 'Minigames')
+
+    def test_the_untracked_categories_are_in_the_category_rows_and_the_dropped_one_is_not(self):
+        cats = [l.split('\t')[1] for l in self.table().splitlines() if l.startswith('#category\t')]
+        self.assertIn('Business Scrubs', cats)
+        self.assertIn('Minigames', cats)
+        self.assertNotIn('Cows', cats)
+
+    def test_the_report_lists_the_dropped_and_untracked_rows(self):
+        code, out, err = self.go()
+        self.assertEqual(code, 0, err)
+        self.assertIn('dropped 2 (1 cows, 1 trapped chests)', out)
+        self.assertIn('dropped zn:1014 Cow (Kakariko Village, Cows)', out)
+        self.assertIn('dropped xc:2004 Trapped Chest (Gerudo\'s Fortress, Obj_TBox_A_04)', out)
+        self.assertIn('untracked 2 (1 Business Scrubs, 1 Minigames)', out)
+        self.assertIn('untracked zn:1015 Business Scrub (Kakariko Village, Business Scrubs): ', out)
+        self.assertIn('untracked zn:1016 Fishing Pond (Market, Minigames): ', out)
+        self.assertNotIn('Cows 1', out)                 # dropped rows are not in the per-category counts
+        self.assertNotIn('Business Scrubs 1\n', out)    # nor are untracked ones: those count what can tick
 
     # ---- duplicates
 

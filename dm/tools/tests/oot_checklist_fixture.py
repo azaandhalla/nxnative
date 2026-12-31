@@ -129,6 +129,9 @@ CATEGORIES = [
     ('64027', '64020', 'Small Keys', 33, 'General_Key'),
     ('64028', '64020', 'Boss Keys', 34, 'General_Key'),
     ('64043', '64040', 'Gossip Stones', 17, 'OoT_GossipStone'),
+    ('64044', '64040', 'Cows', 20, 'OoT_Cow'),
+    ('64045', '64040', 'Business Scrubs', 36, 'OoT_Scrub'),
+    ('64046', '64040', 'Minigames', 37, 'OoT_Minigame'),
     ('64061', '64060', 'Weapons', 22, 'BotW_Weapons'),
     ('64064', '64060', 'Capacity & Upgrades', 25, 'General_Bottle'),
     ('64031', '64030', 'Shops', 12, 'General_Store'),
@@ -148,6 +151,9 @@ MARKERS = [
     ('1011', '64022', 'Market', 'Chest - Hylian Shield', '1000000000000000011'),
     ('1012', '64005', 'Spirit Temple', 'Silver Rupee', '1000000000000000012'),
     ('1013', '64005', 'Spirit Temple', 'Silver Rupee', '1000000000000000013'),
+    ('1014', '64044', 'Kakariko Village', 'Cow', '1000000000000000014'),
+    ('1015', '64045', 'Kakariko Village', 'Business Scrub', '1000000000000000015'),
+    ('1016', '64046', 'Market', 'Fishing Pond', '1000000000000000006'),          # id shared with a shop marker, and a flag rule: still untracked
 ]
 INDEX_MJS = """export const SCENE_TO_AREA = {
   KokiriForest: 'Kokiri Forest',
@@ -168,7 +174,7 @@ ZN_LICENSE = 'MIT License\n\nCopyright (c) 2026 Diefrttt\n\nPermission is hereby
 HC_LICENSE = 'MIT License\n\nCopyright (c) 2026 Hero Chronicle Authors\n\nPermission is hereby granted (heros-chronicle fixture)\n'
 
 # GTG: chests with these item names; Static actor order matters for silver ranks
-GTG_CHESTS = [(2001, 'Obj_TBox_A_01'), (2002, 'Obj_TBox_A_01'), (2003, 'Obj_TBox_A_01')]
+GTG_CHESTS = [(2001, 'Obj_TBox_A_01'), (2002, 'Obj_TBox_A_01'), (2003, 'Obj_TBox_A_01'), (2004, 'Obj_TBox_A_04')]
 GTG_SILVER = [3001, 3002, 3003, 3004]                     # ranks 1..4
 IGC_CHESTS = [(4001, 'Obj_TBox_A_03_NoBake')]
 IGC_SILVER = [5001, 5002]
@@ -186,12 +192,14 @@ FLAG_HEAD = ['zn_id', 'name', 'area', 'category', 'zn_game_id', 'rule', 'basis',
 FLAG_ROWS = [
     ['1006', 'Golden Scale', 'Lake Hylia', 'Capacity & Upgrades', '1000000000000000006', 'any flag IsGet.Item_Scale_Gold | flag MiniGame_Fishing_GetGoldScale', 'b', 'high', ''],
     ['1009', 'Nocturne of Shadow', 'Graveyard', 'Ocarina Songs', 'Dm_MelodyGet_Shadow', 'flag IsGet.Item_Song_Shadow', 'b', 'high', ''],
+    ['1016', 'Fishing Pond', 'Market', 'Minigames', '1000000000000000006', 'flag MiniGame_Fishing_GetGoldScale', 'b', 'high', ''],
 ]
 CHEST_HEAD = ['map', 'banc_entry', 'mapparam_entry', 'id_u64', 'item', 'category', 'area', 'name', 'hc_id', 'hc_name', 'hc_candidates', 'hc_confidence', 'room', 'pos_xyz', 'note']
 CHEST_ROWS = [
     ['GerudoTrainingGround', 'x', '-', '2001', 'Small Key', 'Small Keys', "Gerudo's Fortress", 'Chest - Small Key', '', '', '', '', 'room 1', '0,0,0', ''],
     ['GerudoTrainingGround', 'x', '-', '2002', 'Blue Rupee', 'Other Treasure', "Gerudo's Fortress", 'Chest - Blue Rupee', 'chest.gerudo_training_ground.some_chest', 'Some chest', '', 'high', 'room 1', '0,0,0', ''],
     ['GerudoTrainingGround', 'x', '-', '2003', 'Blue Rupee', 'Other Treasure', "Gerudo's Fortress", 'Chest - Blue Rupee', 'chest.gerudo_training_ground.other_chest', 'Other chest', '', 'low', 'room 1', '0,0,0', ''],
+    ['GerudoTrainingGround', 'x', '-', '2004', 'Nothing', 'Other Treasure', "Gerudo's Fortress", 'Trapped Chest', '', '', '', '', 'room 1', '0,0,0', ''],
     ['InsideGanonCastle', 'x', '-', '4001', 'Boss Key', 'Boss Keys', "Ganon's Castle", 'Boss Key Chest', '', '', '', '', 'room 24', '0,0,0', ''],
 ]
 SPOT_HEAD = ['zn_id', 'area', 'name', 'dup', 'spot_name', 'source', 'confidence', 'hc_id', 'note']

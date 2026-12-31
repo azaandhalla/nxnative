@@ -14,7 +14,6 @@
 #category	Minigames
 #category	Magic Bean Spots
 #category	Business Scrubs
-#category	Cows
 #category	Weapons
 #category	Armor & Shields
 #category	Tools & Quest Items
@@ -79,7 +78,7 @@ zn:64200030	Death Mountain Crater	Gold Skulltulas	Gold Skulltula - Bug Hole	coll
 zn:64200029	Death Mountain Crater	Gold Skulltulas	Gold Skulltula - Entrance Crate	collected 18219295034534354574
 zn:64703008	Death Mountain Crater	Ocarina Songs	Bolero of Fire	collected 7405635065131269393
 zn:64700132	Death Mountain Crater	Magic Bean Spots	Magic Bean Spot	collected 12044463103654268862
-zn:64700147	Death Mountain Crater	Business Scrubs	Business Scrub	collected 2518138296199711695
+zn:64700147	Death Mountain Crater	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64705029	Death Mountain Crater	Capacity & Upgrades	Double Magic	flag IsGet.Item_FairyBless_MPDouble
 zn:64704001	Death Mountain Crater	Other Treasure	Chest - Business Scrub Seed	collected 1158729434763801603
 zn:64704002	Death Mountain Crater	Other Treasure	Chest - Purple Rupee	collected 9128916506605227251
@@ -90,7 +89,6 @@ zn:64200028	Death Mountain Trail	Gold Skulltulas	Gold Skulltula - Outside Goron 
 zn:64200027	Death Mountain Trail	Gold Skulltulas	Gold Skulltula - Summit	collected 832677387023638406
 zn:64702013	Death Mountain Trail	Fairy Thoughts	Fairy Thought	collected 9281923292576639962
 zn:64700131	Death Mountain Trail	Magic Bean Spots	Magic Bean Spot	collected 18350441421271687772
-zn:64700153	Death Mountain Trail	Cows	Cow	collected 15885469363360155465
 zn:64705014	Death Mountain Trail	Weapons	Biggoron's Sword	flag IsGet.Weapon_Sword_Biggoron
 zn:64705048	Death Mountain Trail	Tools & Quest Items	Claim Check	flag IsGet.Item_ClaimCheck
 zn:64705045	Death Mountain Trail	Tools & Quest Items	Prescription	flag IsGet.Item_Prescription
@@ -141,10 +139,6 @@ xc:18277713685010400796	Ganon's Castle	Other Treasure	Chest - Five Arrows (2 of 
 xc:14404733996390762670	Ganon's Castle	Other Treasure	Chest - Five Bombchus	collected 14404733996390762670
 xc:4733634471038136588	Ganon's Castle	Other Treasure	Chest - Green Rupee	collected 4733634471038136588
 xc:14962432460641118089	Ganon's Castle	Other Treasure	Chest - Red Rupee	collected 14962432460641118089
-xc:3253191540272036329	Ganon's Castle	Other Treasure	Trapped Chest (1 of 4)	collected 3253191540272036329
-xc:5732331492537302993	Ganon's Castle	Other Treasure	Trapped Chest (2 of 4)	collected 5732331492537302993
-xc:11406545451127340703	Ganon's Castle	Other Treasure	Trapped Chest (3 of 4)	collected 11406545451127340703
-xc:17726220643880970879	Ganon's Castle	Other Treasure	Trapped Chest (4 of 4)	collected 17726220643880970879
 zn:64100035	Gerudo's Fortress	Heart Pieces	Piece of Heart - Horseback Archery	collected 3389467775572858537
 zn:64100034	Gerudo's Fortress	Heart Pieces	Piece of Heart - Rooftop	collected 267586701490681000
 zn:64200051	Gerudo's Fortress	Gold Skulltulas	Gold Skulltula - Horseback Archery Range	collected 13037049463363052038
@@ -164,9 +158,8 @@ xs:gerudo_training_ground.6	Gerudo's Fortress	Silver Rupees	Silver Rupee (No. 6)
 xs:gerudo_training_ground.7	Gerudo's Fortress	Silver Rupees	Silver Rupee (No. 7)	any collected 14916358415073176190 | collected 6541266514972286814
 xs:gerudo_training_ground.8	Gerudo's Fortress	Silver Rupees	Silver Rupee (No. 8)	any collected 980294080683028356 | collected 1041487935715411607
 xs:gerudo_training_ground.9	Gerudo's Fortress	Silver Rupees	Silver Rupee (No. 9)	any collected 15349616442720873517 | collected 2136711048273783826
-zn:64600029	Gerudo's Fortress	Minigames	Gerudo Proving Grounds	collected 12267542638219719797
-zn:64600028	Gerudo's Fortress	Minigames	Horseback Archery	any collected 1997819067132342561 | flag MiniGame_HorseBackArchery_Get_Quiver
-zn:64700156	Gerudo's Fortress	Cows	Cow	collected 11341244778524449886
+zn:64600029	Gerudo's Fortress	Minigames	Gerudo Proving Grounds	none the game records only that the facility is open, not the prize won
+zn:64600028	Gerudo's Fortress	Minigames	Horseback Archery	none the game records only that the facility is open, not the prize won
 zn:64704006	Gerudo's Fortress	Weapons	Chest - Ice Arrow	collected 1941083939696166170
 zn:64705053	Gerudo's Fortress	Tools & Quest Items	Gerudo Membership Card	collected 5366118530918270672
 zn:64705024	Gerudo's Fortress	Capacity & Upgrades	Quiver Upgrade	flag MiniGame_HorseBackArchery_Get_Quiver
@@ -192,7 +185,6 @@ xc:8186301369655588602	Gerudo's Fortress	Other Treasure	Chest - Red Rupee (3 of 
 xc:11683433230229591151	Gerudo's Fortress	Other Treasure	Chest - Red Rupee (4 of 5)	collected 11683433230229591151
 xc:6897789835137994741	Gerudo's Fortress	Other Treasure	Chest - Red Rupee (5 of 5)	collected 6897789835137994741
 xc:11182647876438515984	Gerudo's Fortress	Other Treasure	Invisible Chest	collected 11182647876438515984
-xc:7881496104962067240	Gerudo's Fortress	Other Treasure	Trapped Chest	collected 7881496104962067240
 zn:64100032	Gerudo Valley	Heart Pieces	Piece of Heart - Ledge	collected 14813002874583645116
 zn:64100033	Gerudo Valley	Heart Pieces	Piece of Heart - Waterfall	collected 1077480308077338993
 zn:64200046	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Bridge	collected 15265071047503310220
@@ -200,7 +192,6 @@ zn:64200047	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 83
 zn:64200048	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Carpenters' Camp Arch	collected 11535915511003753934
 zn:64200049	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Carpenters' Tent	collected 13584527502619061465
 zn:64700127	Gerudo Valley	Magic Bean Spots	Magic Bean Spot	collected 10857724324414230743
-zn:64700151	Gerudo Valley	Cows	Cow	collected 9796879244811108931
 zn:64705044	Gerudo Valley	Tools & Quest Items	Broken Goron's Sword	collected 9406251474675307193
 zn:64704007	Gerudo Valley	Other Treasure	Chest - Business Scrub Seed	collected 6463521162691873710
 zn:64704009	Gerudo Valley	Other Treasure	Chest - Green Rupee	collected 17750686910716887133
@@ -230,8 +221,8 @@ zn:64200022	Graveyard	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 167982
 zn:64702025	Graveyard	Fairy Thoughts	Fairy Thought (inside the Royal Family's Tomb)	collected 16744980172404997586
 zn:64702016	Graveyard	Fairy Thoughts	Fairy Thought (outside the tomb)	collected 2120592867152620990
 zn:64703004	Graveyard	Ocarina Songs	Sun's Song	collected 2245150612896652432
-zn:64600031	Graveyard	Minigames	Dampé's Race	collected 7237298446423747987
-zn:64600023	Graveyard	Minigames	Grave-Digging Tour	collected 13438738416557235401
+zn:64600031	Graveyard	Minigames	Dampé's Race	none the game records only that the facility is open, not the prize won
+zn:64600023	Graveyard	Minigames	Grave-Digging Tour	none the game records only that the facility is open, not the prize won
 zn:64700130	Graveyard	Magic Bean Spots	Magic Bean Spot	collected 17500344509500247365
 zn:64704018	Graveyard	Shields	Chest - Hylian Shield	collected 16912540161937823130
 zn:64704042	Graveyard	Equipment & Tools	Chest - Hookshot	collected 16041366920820397198
@@ -269,11 +260,10 @@ zn:64702010	Hyrule Field	Fairy Thoughts	Fairy Thought (9 of 10)	collected 120021
 zn:64702005	Hyrule Field	Fairy Thoughts	Fairy Thought (near Lake Hylia)	collected 1035632641859993501
 zn:64703005	Hyrule Field	Ocarina Songs	Song of Time	collected 4847465768312838458
 zn:64700126	Hyrule Field	Magic Bean Spots	Magic Bean Spot	collected 6833516270248855649
-zn:64700145	Hyrule Field	Business Scrubs	Business Scrub (sells Bombs, Bombchus)	collected 16672855544778411393
-zn:64700143	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Nuts, Bugs, Business Scrub Seed)	collected 17418042722045679657
-zn:64700144	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Seeds, Small Magic Jar)	collected 12901354557574090016
-zn:64700146	Hyrule Field	Business Scrubs	Business Scrub (sells Piece of Heart)	collected 1888007325063123154
-zn:64700150	Hyrule Field	Cows	Cow	collected 1795271317212409607
+zn:64700145	Hyrule Field	Business Scrubs	Business Scrub (sells Bombs, Bombchus)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700143	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Nuts, Bugs, Business Scrub Seed)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700144	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Seeds, Small Magic Jar)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700146	Hyrule Field	Business Scrubs	Business Scrub (sells Piece of Heart)	none the game keeps a record per scrub but which one means bought is not known
 zn:64705038	Hyrule Field	Tools & Quest Items	Ocarina of Time	collected 2802436684568022035
 zn:64704021	Hyrule Field	Other Treasure	Chest - Purple Rupee	collected 5755485285664292988
 zn:64704020	Hyrule Field	Other Treasure	Chest - Red Rupee (1 of 2)	collected 1163740567397714729
@@ -291,8 +281,7 @@ zn:64200018	Kakariko Village	Gold Skulltulas	Gold Skulltula - Watchtower	collect
 zn:64701002	Kakariko Village	Bottles	Bottle - Cucco Lady	collected 12103214172692277280
 zn:64703013	Kakariko Village	Ocarina Songs	Nocturne of Shadow	flag IsGet.Item_Melody_ShadowNocturne
 zn:64703006	Kakariko Village	Ocarina Songs	Song of Storms	collected 14052687419297808140
-zn:64600030	Kakariko Village	Minigames	Kakariko Shooting Gallery	any collected 8706565761040541649 | flag MiniGame_HitTarget_Kakariko_Get_Quiver
-zn:64700152	Kakariko Village	Cows	Cow	collected 17113125743534325889
+zn:64600030	Kakariko Village	Minigames	Kakariko Shooting Gallery	none the game records only that the facility is open, not the prize won
 zn:64705002	Kakariko Village	Armor & Shields	Hylian Shield	collected 6438218320520635418
 zn:64705040	Kakariko Village	Tools & Quest Items	Cojiro	flag IsGet.Item_CojiroCucco
 zn:64705042	Kakariko Village	Tools & Quest Items	Odd Potion	collected 10539403194818447006
@@ -308,8 +297,7 @@ zn:64200003	Kokiri Forest	Gold Skulltulas	Gold Skulltula - House of Twins	collec
 zn:64200002	Kokiri Forest	Gold Skulltulas	Gold Skulltula - Know-It-All House	collected 9623998892552467148
 zn:64200001	Kokiri Forest	Gold Skulltulas	Gold Skulltula - Shop Bug Hole	collected 17067594426901953848
 zn:64700123	Kokiri Forest	Magic Bean Spots	Magic Bean Spot	collected 6092667454768667954
-zn:64700137	Kokiri Forest	Business Scrubs	Business Scrub	any collected 7488448334396031424 | flag LostWood_Enemy_Scrub_Business_DekuStickPouch_01
-zn:64700154	Kokiri Forest	Cows	Cow - Link's House	collected 11142894434822030727
+zn:64700137	Kokiri Forest	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64704036	Kokiri Forest	Weapons	Chest - Kokiri Sword	collected 16757992849254467386
 zn:64705003	Kokiri Forest	Armor & Shields	Deku Shield	collected 6642704364901961822
 zn:64705037	Kokiri Forest	Tools & Quest Items	Fairy Ocarina	collected 9997977858748168231
@@ -330,7 +318,7 @@ zn:64200042	Lake Hylia	Gold Skulltulas	Gold Skulltula - Laboratory Bug Hole	coll
 zn:64200044	Lake Hylia	Gold Skulltulas	Gold Skulltula - Laboratory Tank	collected 7388645484070660331
 zn:64701001	Lake Hylia	Bottles	Bottle - Letter	collected 474136620438465634
 zn:64703012	Lake Hylia	Ocarina Songs	Scarecrow's Song	collected 8913377100760149895
-zn:64600018	Lake Hylia	Minigames	Fishing Pond	any collected 17051785726507345499 | flag IsGet.Item_Scale_Gold
+zn:64600018	Lake Hylia	Minigames	Fishing Pond	none the game records only that the facility is open, not the prize won
 zn:64705036	Lake Hylia	Tools & Quest Items	Fire Arrows	collected 4598657944866228526
 zn:64705047	Lake Hylia	Tools & Quest Items	World's Finest Eye Drops	collected 4654696001836528482
 zn:64705021	Lake Hylia	Capacity & Upgrades	Golden Scale	any flag IsGet.Item_Scale_Gold | flag MiniGame_Fishing_GetGoldScale
@@ -344,25 +332,22 @@ zn:64701005	Lon Lon Ranch	Bottles	Bottle - Talon	collected 13992935491369868918
 zn:64702002	Lon Lon Ranch	Fairy Thoughts	Fairy Thought (1 of 2)	collected 4127134958444832674
 zn:64702014	Lon Lon Ranch	Fairy Thoughts	Fairy Thought (2 of 2)	collected 4274528226365990603
 zn:64703002	Lon Lon Ranch	Ocarina Songs	Epona's Song	collected 16230097737274633186
-zn:64600027	Lon Lon Ranch	Minigames	Horse Race	collected 11973929711281083963
-zn:64600020	Lon Lon Ranch	Minigames	Super Cucco Game	collected 2572680148269656531
-zn:64700148	Lon Lon Ranch	Cows	Cow (1 of 3)	collected 2139721051512122393
-zn:64700149	Lon Lon Ranch	Cows	Cow (2 of 3)	collected 6142142215325798939
-zn:64700155	Lon Lon Ranch	Cows	Cow (3 of 3)	collected 14685178647961621150
+zn:64600027	Lon Lon Ranch	Minigames	Horse Race	none the game records only that the facility is open, not the prize won
+zn:64600020	Lon Lon Ranch	Minigames	Super Cucco Game	none the game records only that the facility is open, not the prize won
 zn:64704025	Lon Lon Ranch	Other Treasure	Chest - Business Scrub Seed	collected 17445672702269453589
 zn:64100002	Lost Woods	Heart Pieces	Piece of Heart - Memory Game	collected 605877630645816565
 zn:64100001	Lost Woods	Heart Pieces	Piece of Heart - Skull Kid	collected 18092305056327665421
 zn:64200006	Lost Woods	Gold Skulltulas	Gold Skulltula - Bean Ride	collected 17796658857969527112
 zn:64200004	Lost Woods	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 9333354743976439033
 zn:64200005	Lost Woods	Gold Skulltulas	Gold Skulltula - Scrub Bug Hole	collected 4335656213162247230
-zn:64600019	Lost Woods	Minigames	Forest Stage	collected 114300175950057317
+zn:64600019	Lost Woods	Minigames	Forest Stage	none the game records only that the facility is open, not the prize won
 zn:64700124	Lost Woods	Magic Bean Spots	Magic Bean Spot (at the bridge)	collected 5234955674857122897
 zn:64700125	Lost Woods	Magic Bean Spots	Magic Bean Spot (by the Forest Stage)	collected 176409868210268833
-zn:64700142	Lost Woods	Business Scrubs	Business Scrub (sells Arrows, Small Magic Jar)	collected 14619830301496284497
-zn:64700139	Lost Woods	Business Scrubs	Business Scrub (sells Bugs)	collected 2569517939889411425
-zn:64700141	Lost Woods	Business Scrubs	Business Scrub (sells Deku Nut upgrade)	any collected 5764461665617243979 | flag Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01
-zn:64700138	Lost Woods	Business Scrubs	Business Scrub (sells Deku Stick upgrade)	any collected 11192313919554167152 | flag LostWood_Enemy_Scrub_Business_DekuStickPouch_01
-zn:64700140	Lost Woods	Business Scrubs	Business Scrub (sells Recovery Hearts, Small Magic Jar)	collected 11385057993574159532
+zn:64700142	Lost Woods	Business Scrubs	Business Scrub (sells Arrows, Small Magic Jar)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700139	Lost Woods	Business Scrubs	Business Scrub (sells Bugs)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700141	Lost Woods	Business Scrubs	Business Scrub (sells Deku Nut upgrade)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700138	Lost Woods	Business Scrubs	Business Scrub (sells Deku Stick upgrade)	none the game keeps a record per scrub but which one means bought is not known
+zn:64700140	Lost Woods	Business Scrubs	Business Scrub (sells Recovery Hearts, Small Magic Jar)	none the game keeps a record per scrub but which one means bought is not known
 zn:64705041	Lost Woods	Tools & Quest Items	Odd Mushroom	collected 11959891550395380870
 zn:64705043	Lost Woods	Tools & Quest Items	Poacher's Saw	collected 4375222428486358625
 zn:64705057	Lost Woods	Capacity & Upgrades	Deku Nut Capacity Upgrade (Business Scrub)	flag Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01
@@ -378,9 +363,9 @@ zn:64200011	Market	Gold Skulltulas	Gold Skulltula - Storage House	collected 8942
 zn:64701003	Market	Bottles	Bottle - Market	collected 6177505292770218128
 zn:64701004	Market	Bottles	Bottle - Poe Collector	collected 8611096237640158008
 zn:64703011	Market	Ocarina Songs	Prelude of Light	collected 17258643134046384342
-zn:64600025	Market	Minigames	Bombchu Bowling Alley	any collected 11841278449200350774 | flag MiniGame_BombchuBowling_ClearSecondTime
-zn:64600026	Market	Minigames	Shooting Gallery	any collected 3576065904214803228 | flag MiniGame_HitTarget_HrlCity_Get_BulletBag
-zn:64600024	Market	Minigames	Treasure Chest Game	collected 13432245743792133023
+zn:64600025	Market	Minigames	Bombchu Bowling Alley	none the game records only that the facility is open, not the prize won
+zn:64600026	Market	Minigames	Shooting Gallery	none the game records only that the facility is open, not the prize won
+zn:64600024	Market	Minigames	Treasure Chest Game	none the game records only that the facility is open, not the prize won
 zn:64705034	Market	Weapons	Master Sword	collected 1016238122178870176
 zn:64705007	Market	Armor & Shields	Hylian Shield	collected 7804057436886816165
 zn:64705035	Market	Tools & Quest Items	Light Arrows	collected 2669233513522124871
@@ -401,7 +386,7 @@ zn:64704038	Sacred Grove	Other Treasure	Chest - Business Scrub Seed	collected 17
 zn:64704039	Sacred Grove	Other Treasure	Chest - Purple Rupee	collected 7995233962349162969
 zn:64100026	Zora's Domain	Heart Pieces	Piece of Heart - Torches	collected 12099229167357371868
 zn:64200037	Zora's Domain	Gold Skulltulas	Gold Skulltula - Waterfall	collected 9600417828645642589
-zn:64600021	Zora's Domain	Minigames	Diving Game	any collected 17889680978731609886 | flag IsGet.Item_Scale_Silver
+zn:64600021	Zora's Domain	Minigames	Diving Game	none the game records only that the facility is open, not the prize won
 zn:64705018	Zora's Domain	Armor & Shields	Zora Tunic (gift from King Zora)	flag IsGet.Armor_Adult_Zora
 zn:64705013	Zora's Domain	Armor & Shields	Zora Tunic (shop)	collected 13166851893817035932
 zn:64705046	Zora's Domain	Tools & Quest Items	Eyeball Frog	flag IsGet.Item_EyeballFrog
@@ -442,7 +427,7 @@ zn:64200063	Dodongo's Cavern	Gold Skulltulas	Gold Skulltula - Bridge Room	collec
 zn:64200065	Dodongo's Cavern	Gold Skulltulas	Gold Skulltula - Scarecrow Ledge	collected 960362013021648957
 zn:64200062	Dodongo's Cavern	Gold Skulltulas	Gold Skulltula - Side Room	collected 1171854281537584829
 zn:64200061	Dodongo's Cavern	Gold Skulltulas	Gold Skulltula - Stairs Room	collected 8470399761714006011
-zn:64700134	Dodongo's Cavern	Business Scrubs	Business Scrub	collected 7388739057158296701
+zn:64700134	Dodongo's Cavern	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64500017	Dodongo's Cavern	Shields	Chest - Deku Shield (Bomb flower platform chest)	collected 11582649900854566065
 zn:64500019	Dodongo's Cavern	Shields	Chest - Deku Shield (End of bridge chest)	collected 7524527082521156886
 zn:64500018	Dodongo's Cavern	Equipment & Tools	Large Chest - Bomb Bag	collected 12161709650443144121
@@ -457,7 +442,7 @@ zn:64200069	Inside Jabu-Jabu's Belly	Gold Skulltulas	Gold Skulltula - Boss Door	
 zn:64200067	Inside Jabu-Jabu's Belly	Gold Skulltulas	Gold Skulltula - Main Room	collected 13852835165271311030
 zn:64200066	Inside Jabu-Jabu's Belly	Gold Skulltulas	Gold Skulltula - Map Room	collected 11513774157335944149
 zn:64200068	Inside Jabu-Jabu's Belly	Gold Skulltulas	Gold Skulltula - Octo Hallway	collected 11283202900158580106
-zn:64700135	Inside Jabu-Jabu's Belly	Business Scrubs	Business Scrub	collected 9496373148524757782
+zn:64700135	Inside Jabu-Jabu's Belly	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64500054	Inside Jabu-Jabu's Belly	Weapons	Large Chest - Boomerang	collected 5527401621172639818
 zn:64500057	Inside Jabu-Jabu's Belly	Dungeon Maps	Large Chest - Dungeon Map	collected 14933854942830098290
 zn:64500055	Inside Jabu-Jabu's Belly	Compasses	Large Chest - Compass	collected 3510516276638146208
@@ -548,7 +533,7 @@ zn:64700036	Bottom of the Well	Silver Rupees	Silver Rupee (No. 2)	collected 9102
 zn:64700037	Bottom of the Well	Silver Rupees	Silver Rupee (No. 3)	collected 14387941463161581636
 zn:64700034	Bottom of the Well	Silver Rupees	Silver Rupee (No. 4)	collected 15745063167016692451
 zn:64700035	Bottom of the Well	Silver Rupees	Silver Rupee (No. 5)	collected 7533299169670713716
-zn:64700133	Bottom of the Well	Business Scrubs	Business Scrub	collected 15945446340598299551
+zn:64700133	Bottom of the Well	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64500007	Bottom of the Well	Shields	Chest - Deku Shield	collected 874970148260328653
 zn:64500012	Bottom of the Well	Equipment & Tools	Large Chest - Lens of Truth	collected 16654774376625985726
 zn:64500011	Bottom of the Well	Dungeon Maps	Large Chest - Dungeon Map	collected 9466613428674883506
@@ -583,7 +568,7 @@ zn:64700052	Shadow Temple	Silver Rupees	Silver Rupee (No. 6)	collected 960231161
 zn:64700060	Shadow Temple	Silver Rupees	Silver Rupee (No. 7)	collected 9385892499395712106
 zn:64700059	Shadow Temple	Silver Rupees	Silver Rupee (No. 8)	collected 9849443246461641807
 zn:64700061	Shadow Temple	Silver Rupees	Silver Rupee (No. 9)	collected 13896797847188709148
-zn:64700136	Shadow Temple	Business Scrubs	Business Scrub	collected 8721287453021850502
+zn:64700136	Shadow Temple	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64500064	Shadow Temple	Equipment & Tools	Large Chest - Hover Boots	collected 14535080241831873137
 zn:64500065	Shadow Temple	Dungeon Maps	Large Chest - Dungeon Map	collected 13528903653876646082
 zn:64500066	Shadow Temple	Compasses	Large Chest - Compass	collected 1733372171176975157
