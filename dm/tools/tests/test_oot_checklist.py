@@ -412,8 +412,8 @@ class BuilderTest(unittest.TestCase):
         self.assertIn('total 19', out)
         self.assertIn('Gold Skulltulas 1', out)
         self.assertIn('Silver Rupees 5', out)           # 2 from zelda-notes, 3 from the two dungeons
-        self.assertIn('rule sources: chest struct 9, collected table 8, named flag 2', out)
-        self.assertIn('flag rules 2', out)              # entries ticked from game-data flags (the research file's rules)
+        self.assertIn('rule sources: chest struct 9, collected table 7, named flag 3', out)
+        self.assertIn('flag rules 3', out)              # entries ticked from game-data flags (the research file's rules)
         self.assertIn('extra chests 4', out)
         self.assertIn('extra silver rupees 3', out)
         self.assertIn('disambiguated 7 (3 by spot name, 4 by k of n)', out)

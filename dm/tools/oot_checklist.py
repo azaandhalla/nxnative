@@ -58,6 +58,9 @@ CHEST_CATEGORIES = INCLUDED
 UNTRACKED = {'Business Scrubs': 'the game keeps a record per scrub but which one means bought is not known',
              'Minigames': 'the game records only that the facility is open, not the prize won'}
 DROPPED_CATEGORIES = {'Cows': 'cows give milk again on every visit and the game keeps no record of them'}
+# categories whose ids are still read as `collected` without being checked against the collected-placement table: their rules come from the map files (ticket 03 of
+# .scratch/oot-checklist-ticks); empty this when that lands, so that no row keeps a collected id the game does not record
+UNRESOLVED_CATEGORIES = ('Heart Pieces', 'Big Poes', 'Magic Bean Spots', 'Fairy Thoughts')
 TRAPPED_CHEST = 'Obj_TBox_A_04'      # a treasure box that holds nothing (a trap)
 SPOT_CONFIDENCE = ('exact', 'high', 'medium')          # a "low" spot name is a guess and is not used
 HC_CHEST_CONFIDENCE = ('high', 'medium')
@@ -236,6 +239,7 @@ class GameData:
             data = doc['Data']
             self.bools = {e['Hash'] for e in data['Bool']}
             self.ints = {e['Hash'] for e in data['Int']}
+            self.placements = {e['Hash'] for e in data['Bool64bitKey']}      # the collected-placement table: Skulltulas, heart containers, silver rupees, loose heart pieces
             structs = [x for x in data['Struct'] if x['Hash'] == CHEST_STRUCT]
             if len(structs) != 1: raise ToolError(f'GameDataList has {len(structs)} structs with hash 0x{CHEST_STRUCT:08x} (the treasure boxes), not one')
             self.chests = {m['Hash']: m['Value'] for m in structs[0]['DefaultValue']}
@@ -253,7 +257,11 @@ class GameData:
         """A rule whose every flag is a Bool and every count an Int of GameDataList (a name is hashed, 0x... is the hash)."""
         for a in (rule[4:].split(' | ') if rule.startswith('any ') else [rule]):
             w = a.split(' ')
-            if w[0] == 'collected': continue
+            if w[0] == 'collected':
+                p = int(w[1])
+                if p not in self.placements and mm3(str(p)) not in self.chests:
+                    raise ToolError(f'{what}: placement {p} is not in GameDataList\'s Bool64bitKey (the collected-placement table), so the game never records it as collected')
+                continue
             h = int(w[1], 16) if w[1].startswith('0x') else mm3(w[1])
             kind, have = ('flag', self.bools) if w[0] == 'flag' else ('atleast', self.ints)
             if h not in have:
@@ -338,7 +346,12 @@ def build_table(a, build: Build) -> Result:
     included = [m for m in markers if cat_name.get(m['cat']) in INCLUDED]
 
     flag_rows = read_tsv(notes / 'flag_rules.tsv', ('zn_id', 'rule'))
-    flag = {r['zn_id']: gd.check(check_rule(r['rule'], f'flag_rules.tsv {r["zn_id"]}'), f'flag_rules.tsv {r["zn_id"]}') for r in flag_rows}
+    # the rules of untracked categories are never used (their entries are `none`), so they are not checked against the game's data
+    flag = {}
+    for r in flag_rows:
+        what = f'flag_rules.tsv {r["zn_id"]}'
+        rule = check_rule(r['rule'], what)
+        flag[r['zn_id']] = rule if r.get('category') in UNTRACKED else gd.check(rule, what)
     if len(flag) != len(flag_rows): raise ToolError('flag_rules.tsv: a marker has two rules')
     by_marker = {m['id']: m for m in included}
     for k in list(flag) + list(build.exceptions):
@@ -362,10 +375,12 @@ def build_table(a, build: Build) -> Result:
             entries.append(Entry(f'zn:{m["id"]}', text_ok(area_of(m), f'marker {m["id"]} area'), cat_name[m['cat']], name, rule, 'zn', order=(0, int(m['id']))))
             untracked.append((f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]})', UNTRACKED[cat_name[m['cat']]]))
             continue
-        if trackable:
+        chest = gd.chest_flag(g, f'marker {m["id"]} ({name})') if trackable else None
+        recorded = trackable and (chest or g in gd.placements or cat_name[m['cat']] in UNRESOLVED_CATEGORIES)
+        if recorded:
             if m['id'] in flag or m['id'] in build.exceptions:
                 raise ToolError(f'marker {m["id"]} ({name}) has a unique id and needs no rule, but flag_rules.tsv or the exception list has one')
-            rule = gd.chest_flag(g, f'marker {m["id"]} ({name})')
+            rule = chest
             src = 'chest struct' if rule else 'collected table'
             rule = rule or f'collected {g}'
         elif m['id'] in flag and m['id'] in build.exceptions:
@@ -379,7 +394,8 @@ def build_table(a, build: Build) -> Result:
             rule = 'none ' + text_ok(build.exceptions[m['id']], f'exception {m["id"]}')
             src = 'none'
         else:
-            problems.append(f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]}): no rule (shared or no id) and not on the exception list')
+            why = 'its id is not in GameDataList\'s Bool64bitKey (the game never records it as collected)' if trackable else 'shared or no id'
+            problems.append(f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]}): no rule ({why}) and not on the exception list')
             continue
         entries.append(Entry(f'zn:{m["id"]}', text_ok(area_of(m), f'marker {m["id"]} area'), cat_name[m['cat']], name, rule, 'zn', src=src, order=(0, int(m['id']))))
     if problems: raise ToolError('\n  '.join(['entries without a rule:'] + problems))
@@ -491,6 +507,9 @@ def build_table(a, build: Build) -> Result:
     src = {k: sum(1 for e in entries if e.src == k) for k in ('chest struct', 'collected table', 'named flag')}
     rep.append('rule sources: ' + ', '.join(f'{k} {v}' for k, v in src.items()))
     rep.append(f'flag rules {src["named flag"]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
+    fallback = [e for e in entries if e.src == 'named flag' and all(x.startswith('flag IsGet.') for x in (e.rule[4:].split(' | ') if e.rule.startswith('any ') else [e.rule]))]
+    rep.append(f'fallback {len(fallback)} (have-the-item IsGet flag, no record of the source)')
+    rep += [f'fallback {e.id} {e.name} ({e.area}, {e.cat}): {e.rule}' for e in fallback]
     rep.append(f'extra chests {sum(1 for e in entries if e.kind == "chest")}')
     rep.append(f'extra silver rupees {sum(1 for e in entries if e.kind == "silver")}')
     rep.append(f'disambiguated {by_spot + by_k} ({by_spot} by spot name, {by_k} by k of n)')

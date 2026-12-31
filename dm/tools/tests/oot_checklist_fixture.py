@@ -205,14 +205,17 @@ IGC_SILVER = [5001, 5002]
 # placement id -> the hash of its chest's "opened" flag (the treasure-box struct); the Bool names the flag-rule rows use
 CHEST_FLAGS = {1000000000000000003: 0xa0000003, 1000000000000000004: 0xa0000004, 1000000000000000005: 0xa0000005, 1000000000000000011: 0xa0000011, 1000000000000000017: 0xa0000017,
                2001: 0xa0002001, 2002: 0xa0002002, 2003: 0xa0002003, 4001: 0xa0004001}
-FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow']
+FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow', 'IsGet.Weapon_Sword_Master']
 INT_NAMES = ['Rupee_Count']
+# the collected-placement table (GameDataList's Bool64bitKey): Skulltulas, silver rupees; the Master Sword (1010) and the heart piece (1002) are not in it
+PLACEMENTS = [1000000000000000001, 1000000000000000012, 1000000000000000013, 3001, 3002, 3003, 3004, 5001, 5002]
 
 
-def gdl_doc(chests=CHEST_FLAGS, bools=FLAG_NAMES, ints=INT_NAMES) -> dict:
+def gdl_doc(chests=CHEST_FLAGS, bools=FLAG_NAMES, ints=INT_NAMES, placements=PLACEMENTS) -> dict:
     flags = sorted(set(chests.values()) | {mm3(n) for n in bools})
     return {'Data': {
         'Bool': [{'DefaultValue': False, 'Hash': h, 'ResetTypeValue': 8, 'SaveFileIndex': 0} for h in flags],
+        'Bool64bitKey': [{'DefaultValue': False, 'Hash': h, 'ResetTypeValue': 8, 'SaveFileIndex': 0} for h in map(U64, placements)],
         'Int': [{'DefaultValue': 0, 'Hash': mm3(n), 'ResetTypeValue': 8, 'SaveFileIndex': 0} for n in ints],
         'Struct': [{'DefaultValue': [{'Hash': mm3(str(i)), 'Value': v} for i, v in chests.items()], 'Hash': CHEST_STRUCT, 'ResetTypeValue': 0, 'SaveFileIndex': -1},
                    {'DefaultValue': [{'Hash': 1, 'Value': 2}], 'Hash': 77, 'ResetTypeValue': 0, 'SaveFileIndex': -1}]}}
@@ -231,6 +234,7 @@ FLAG_HEAD = ['zn_id', 'name', 'area', 'category', 'zn_game_id', 'rule', 'basis',
 FLAG_ROWS = [
     ['1006', 'Golden Scale', 'Lake Hylia', 'Capacity & Upgrades', '1000000000000000006', 'any flag IsGet.Item_Scale_Gold | flag MiniGame_Fishing_GetGoldScale', 'b', 'high', ''],
     ['1009', 'Nocturne of Shadow', 'Graveyard', 'Ocarina Songs', 'Dm_MelodyGet_Shadow', 'flag IsGet.Item_Song_Shadow', 'b', 'high', ''],
+    ['1010', 'Master Sword', 'Market', 'Weapons', '1000000000000000010', 'flag IsGet.Weapon_Sword_Master', 'b', 'high', 'the sword is given once; no per-source record'],
     ['1016', 'Fishing Pond', 'Market', 'Minigames', '1000000000000000006', 'flag MiniGame_Fishing_GetGoldScale', 'b', 'high', ''],
     ['1017', 'Chest - Shared Id', 'Market', 'Other Treasure', '1000000000000000017', 'collected 1000000000000000017', 'b', 'high', 'chest opened'],
 ]
