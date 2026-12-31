@@ -2,14 +2,14 @@
 //   checklist.h (table, rules, page model, tab decisions), checklist_input.h (what the game still gets of a press), checklist_mac.h (the views), oot_reader.h (the game's memory).
 // What it does, all on the Mac and only for a profile with DM_CHECKLIST_DIR/checklist.tsv on the 1.1.1 build (otherwise it stays off, one log line; DM_CHECKLIST=0 turns it off):
 //   - loads the table, the category icons and the UI font from DM_CHECKLIST_DIR (made at pack time, dm/tools/oot_checklist_assets.py);
-//   - once per frame asks oot_menu_state (hle_oot_menu.c: is the pause menu open, which tab) and gates player 1's keyboard and controller (dm_input_set_filter) through ck_gate,
+//   - once per frame asks oot_pause (oot_reader.h: is the pause menu open, which tab) and gates player 1's keyboard and controller (dm_input_set_filter) through ck_gate,
 //     so that R on Items opens the page and the presses the page takes never reach the game;
 //   - while the menu is open draws the five-label tab bar over the game's, and while Checklist is selected the page; the page reads the game's memory when it opens and about 4 times a
 //     second while it shows (never during play);
 //   - Hide collected is kept in the user defaults (per game: checklist.hide.<title ID>);
-//   - the Window menu's Checklist item (⌘⇧L) and the DM_CTL line `checklist` show the page without the pause menu's signal (a diagnostic, how to see it before oot_menu_state knows);
+//   - the Window menu's Checklist item (⌘⇧L) and the DM_CTL line `checklist` show the page without the pause menu's signal (a diagnostic, a way to see it without the pause menu);
 //   - the DM_CTL line `windowshot <path>` saves the game's picture with the overlays on top as a PNG.
-// Until oot_menu_state knows (it answers "not known"), no press is ever taken from the game: ZR is the game's in normal play.
+// While oot_pause cannot read the game (it answers 0), no press is ever taken from the game: ZR is the game's in normal play.
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
 #include <os/lock.h>
@@ -24,7 +24,6 @@
 #include "checklist_input.h"
 #include "oot_reader.h"
 
-int oot_menu_state(int *open, int *tab);   // hle_oot_menu.c
 void dm_gfx_shot_at(long k, const char *path);
 
 // ---- the overlay container: lets every click outside its views through to the game
@@ -185,11 +184,11 @@ static int bar_for_tab(int menu, int gt) {
 // ---- once a frame, on the main thread
 static void tick(void) {
     if (!ck_try_start()) { if (C.state == -1) { [C.timer invalidate]; C.timer = nil; dm_input_set_filter(NULL); } return; }
-    int open = 0, tab = 0;
-    int known = oot_menu_state(&open, &tab);
+    int open = 0; ck_gametab tab = CK_TAB_UNKNOWN;
+    int known = oot_pause(&C.rd, &open, &tab);   // oot_reader.h: 0 when the pause menu cannot be read: no press is taken then
     os_unfair_lock_lock(&g_lock);
     int menu = g_forced || (known && open);
-    int gt = (!g_forced && known && open && tab >= CK_TAB_COLLECTION && tab <= CK_TAB_SYSTEM) ? tab : CK_TAB_UNKNOWN;
+    int gt = (!g_forced && known && open && tab >= CK_TAB_COLLECTION && tab <= CK_TAB_SYSTEM) ? (int)tab : CK_TAB_UNKNOWN;
     atomic_store(&g_menu, menu); atomic_store(&g_gt, gt);
     ck_tab_out o = ck_tab_step(&g_tab, menu, (ck_gametab)gt, 0);
     os_unfair_lock_unlock(&g_lock);
