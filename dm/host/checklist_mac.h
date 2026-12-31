@@ -165,7 +165,8 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
 }
 - (void)addHit:(NSRect)r kind:(int)kind a:(int)a b:(int)b { ck_hit h = { r, kind, a, b }; [_hits appendBytes:&h length:sizeof h]; }
 - (NSString *)stateText:(int)s { return s == CK_DONE ? @"Collected" : s == CK_NOT ? @"Not collected" : s == CK_NONE ? @"Not tracked" : @"Unknown"; }
-- (NSString *)counts:(ck_counts)c { return [NSString stringWithFormat:@"%d / %d", c.done, c.total]; }
+// "done / total", or just the number of entries for a category (or area) that holds only untracked ones
+- (NSString *)counts:(ck_counts)c { return c.untracked ? [NSString stringWithFormat:@"%d", c.entries] : [NSString stringWithFormat:@"%d / %d", c.done, c.total]; }
 
 - (void)fitSide {
     int listN = _t->ncats + 1, vis = MAX(1, _sideVis);
@@ -262,7 +263,7 @@ typedef struct { NSRect r; int kind, a, b; } ck_hit;
         int cat = _p->side - 1;
         title = _p->side == 0 ? @"All" : [NSString stringWithUTF8String:_t->cats[cat]];
         ck_counts c = ck_count(_t, _state, cat, -1);
-        sub = [NSString stringWithFormat:@"%d of %d collected", c.done, c.total];
+        sub = c.untracked ? [NSString stringWithFormat:@"%d %s · Not tracked", c.entries, c.entries == 1 ? "entry" : "entries"] : [NSString stringWithFormat:@"%d of %d collected", c.done, c.total];
     }
     CGFloat dx = mainX + 22 * k, rightW = right ? 220 * k : 0;
     [self addSubview:ck_label(title, fHead, CK_TEXT, NSTextAlignmentLeft, dx, top + detailH * 0.36, mainW - 44 * k - rightW)];

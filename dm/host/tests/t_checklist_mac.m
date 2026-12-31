@@ -7,13 +7,15 @@
 static int checks, fails;
 #define CHECK(c, msg) do { checks++; if (!(c)) { fails++; fprintf(stderr, "FAIL: %s (line %d)\n", msg, __LINE__); } } while (0)
 
+// (two more untracked ones, 42 and 43, make the category Epsilon, which is untracked as a whole)
 // 40 entries: id i, area i/14 (three areas), category i%4 (four), done when i % 3 == 0; then an unreadable one (40, Alpha, Lon Lon Ranch) and an untracked one (41, Beta)
 static const char *CAT[4] = { "Alpha", "Beta", "Gamma", "Delta" };
 static const char *AREA[3] = { "Hyrule Field", "Kakariko Village", "Lon Lon Ranch" };
 static NSString *table_text(void) {
     NSMutableString *s = [NSMutableString stringWithString:@"#scene\tkakariko\tKakariko Village\n"];
     for (int i = 0; i < 40; i++) [s appendFormat:@"e%d\t%s\t%s\tItem %02d\tcollected %d\n", i, AREA[i / 14], CAT[i % 4], i, i];
-    [s appendString:@"e40\tLon Lon Ranch\tAlpha\tItem 40\tcollected 40\ne41\tLon Lon Ranch\tBeta\tItem 41\tnone no id\n"];
+    [s appendString:@"e40\tLon Lon Ranch\tAlpha\tItem 40\tcollected 40\ne41\tLon Lon Ranch\tBeta\tItem 41\tnone no id\n"
+     "e42\tLon Lon Ranch\tEpsilon\tItem 42\tnone no record\ne43\tLon Lon Ranch\tEpsilon\tItem 43\tnone no record\n"];
     return s;
 }
 static int rd_collected(void *ctx, uint64_t id) { (void)ctx; return id == 40 ? CK_UNKNOWN : id % 3 == 0; }
@@ -123,6 +125,7 @@ int main(void) {
             // Alpha: {0,4,..,36}+40 = 11, done 0,12,24,36 = 4. Beta: {1,..,37} = 10 (41 untracked), done 9,21,33 = 3. Gamma: 10, done 6,18,30 = 3. Delta: 10, done 3,15,27,39 = 4
             CHECK(has(t, @"4 / 11") && has(t, @"3 / 10") && has(t, @"4 / 10"), "the per-category counts");
             CHECK(!has(t, @"3 / 11") && !has(t, @"4 / 12"), "the untracked entry is not counted");
+            CHECK(has(t, @"Epsilon") && has(t, @"2") && !has(t, @"0 / 0") && !has(t, @"0 / 2"), "an all-untracked category reads its entry count, not done / total");
             CHECK(has(t, @"Kakariko Village") && has(t, @"5 / 14"), "the opening area's heading with its count (ids 14..27, done 15,18,21,24,27)");
             CHECK(has(t, @"Item 14") && has(t, @"Item 15"), "entries of the opening area");
             CHECK(has(t, @"Kakariko Village · Gamma") && has(t, @"Not collected"), "the top panel: the selected entry's area, category and state");

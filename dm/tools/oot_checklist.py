@@ -45,7 +45,6 @@ import oot_checklist_assets as ca    # noqa: E402
 
 PACK = 'Pack/ZsDic.pack.zs'
 GDL = 'GameData/GameDataList.Product.110.byml.zs'
-TRAPPED_CHEST = 'Obj_TBox_A_04'
 CHEST_STRUCT = 0xce0c4dfe       # GameDataList's treasure-box struct: MurmurHash3 of a chest placement's decimal id -> the Bool hash of its "opened" flag
 NIGHTLY = 'origin/nightly'
 # the two dungeons Zelda Notes lacks chests and silver rupees of: scene (Banc folder) -> the area their entries get (as Zelda Notes' chests there)
@@ -55,6 +54,11 @@ INCLUDED = ('Gold Skulltulas', 'Heart Pieces', 'Heart Containers', 'Silver Rupee
             'Other Treasure', 'Tools & Quest Items', 'Capacity & Upgrades', 'Weapons', 'Equipment & Tools', 'Armor & Shields', 'Shields', 'Masks',
             'Bottles', 'Spells', 'Ocarina Songs', 'Fairy Thoughts', 'Business Scrubs', 'Big Poes', 'Cows', 'Magic Bean Spots', 'Minigames')
 CHEST_CATEGORIES = INCLUDED
+# what the checklist lists but cannot tick, by category: the reason is the table's `none` text and the report's; and what it leaves out, with why
+UNTRACKED = {'Business Scrubs': 'the game keeps a record per scrub but which one means bought is not known',
+             'Minigames': 'the game records only that the facility is open, not the prize won'}
+DROPPED_CATEGORIES = {'Cows': 'cows give milk again on every visit and the game keeps no record of them'}
+TRAPPED_CHEST = 'Obj_TBox_A_04'      # a treasure box that holds nothing (a trap)
 SPOT_CONFIDENCE = ('exact', 'high', 'medium')          # a "low" spot name is a guess and is not used
 HC_CHEST_CONFIDENCE = ('high', 'medium')
 LON_LON = dict(minX=123.5, maxX=133.8, minY=-152.5, maxY=-145.8)      # Zelda Notes' resolveMarkerArea
@@ -93,7 +97,7 @@ BUILD = Build(
     exceptions={},
     # the game has no picture for these (oot_checklist_assets.py has its own for the others); Zelda Notes' SVGs of the same things are not used: nothing here rasterizes them
     # (Hero's Chronicle's poe.png and scrub.png are on its stable branch only, not at the pinned nightly commit)
-    community_icons={'Silver Rupees': 'icons/silver.png', 'Cows': 'icons/cow.png', 'Fairy Thoughts': 'icons/panel/fairy-thought.png'},
+    community_icons={'Silver Rupees': 'icons/silver.png', 'Fairy Thoughts': 'icons/panel/fairy-thought.png'},
 )
 
 
@@ -342,10 +346,22 @@ def build_table(a, build: Build) -> Result:
 
     entries: list[Entry] = []
     problems = []
+    dropped: list[str] = []          # report lines
+    untracked: list[tuple[str, str]] = []
+    n_cows = n_trapped = 0
     for m in sorted(included, key=lambda x: int(x['id'])):
         g = game_id(m)
         trackable = g != 0 and ids[g] == 1
         name = text_ok(m['name'], f'marker {m["id"]}')
+        if cat_name[m['cat']] in DROPPED_CATEGORIES:
+            dropped.append(f'dropped zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]}): {DROPPED_CATEGORIES[cat_name[m["cat"]]]}')
+            n_cows += 1
+            continue
+        if cat_name[m['cat']] in UNTRACKED:
+            rule = 'none ' + UNTRACKED[cat_name[m['cat']]]
+            entries.append(Entry(f'zn:{m["id"]}', text_ok(area_of(m), f'marker {m["id"]} area'), cat_name[m['cat']], name, rule, 'zn', order=(0, int(m['id']))))
+            untracked.append((f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]})', UNTRACKED[cat_name[m['cat']]]))
+            continue
         if trackable:
             if m['id'] in flag or m['id'] in build.exceptions:
                 raise ToolError(f'marker {m["id"]} ({name}) has a unique id and needs no rule, but flag_rules.tsv or the exception list has one')
@@ -371,8 +387,8 @@ def build_table(a, build: Build) -> Result:
 
     # extra chests
     tbox = {s: {x['hash'] for x in acts if x['gyaml'].startswith('Obj_TBox')} for s, acts in actors.items()}
-    gyaml = {s: {x['hash']: x['gyaml'] for x in acts} for s, acts in actors.items()}
-    seen, trapped = set(), 0
+    trapped = {s: {x['hash'] for x in acts if x['gyaml'] == TRAPPED_CHEST} for s, acts in actors.items()}
+    seen = set()
     for n, r in enumerate(read_tsv(notes / 'extra_chests.tsv', ('map', 'id_u64', 'category', 'area', 'name', 'hc_name', 'hc_confidence')), 1):
         scene = r['map']
         if scene not in EXTRA_SCENES: raise ToolError(f'extra_chests.tsv row {n}: map {scene} is not one of {", ".join(EXTRA_SCENES)}')
@@ -381,12 +397,13 @@ def build_table(a, build: Build) -> Result:
         cid = int(r['id_u64'])
         if cid in zn_ids or cid in seen: raise ToolError(f'extra_chests.tsv row {n}: {cid} is already an entry')
         seen.add(cid)
+        if cid in trapped[scene]:
+            dropped.append(f'dropped xc:{cid} {text_ok(r["name"], f"chest {cid}")} ({text_ok(r["area"], f"chest {cid} area")}, {TRAPPED_CHEST}): a trapped chest holds nothing')
+            n_trapped += 1
+            continue
         if r['category'] not in CHEST_CATEGORIES: raise ToolError(f'extra_chests.tsv row {n}: category {r["category"]!r} is not a checklist category')
         spot = r['hc_name'] if r['hc_name'] and r['hc_confidence'] in HC_CHEST_CONFIDENCE else ''
         rule = gd.chest_flag(cid, f'extra_chests.tsv row {n}: chest {cid}')
-        if not rule and gyaml[scene][cid] == TRAPPED_CHEST:         # a trapped chest holds nothing and sets no flag
-            trapped += 1
-            continue
         if not rule: raise ToolError(f'extra_chests.tsv row {n}: chest {cid} ({r["name"]}) has no member in GameDataList\'s treasure-box struct 0x{CHEST_STRUCT:08x}')
         entries.append(Entry(f'xc:{cid}', text_ok(r['area'], f'chest {cid} area'), r['category'], text_ok(r['name'], f'chest {cid}'), rule, 'chest', src='chest struct',
                              spot=text_ok(spot, f'chest {cid} spot') if spot else '', order=(1, n)))
@@ -475,9 +492,15 @@ def build_table(a, build: Build) -> Result:
     rep.append('rule sources: ' + ', '.join(f'{k} {v}' for k, v in src.items()))
     rep.append(f'flag rules {src["named flag"]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
     rep.append(f'extra chests {sum(1 for e in entries if e.kind == "chest")}')
-    rep.append(f'trapped chests dropped {trapped}')
     rep.append(f'extra silver rupees {sum(1 for e in entries if e.kind == "silver")}')
     rep.append(f'disambiguated {by_spot + by_k} ({by_spot} by spot name, {by_k} by k of n)')
+    rep.append(f'dropped {len(dropped)} ({n_cows} cows, {n_trapped} trapped chests)')
+    rep += dropped
+    kinds: dict[str, int] = {}
+    for e in entries:
+        if e.cat in UNTRACKED: kinds[e.cat] = kinds.get(e.cat, 0) + 1
+    rep.append(f'untracked {len(untracked)} ({", ".join(f"{n} {c}" for c, n in sorted(kinds.items(), key=lambda x: order[x[0]]))})')
+    rep += [f'untracked {what}: {why}' for what, why in untracked]
     rep.append(f'exceptions {len(build.exceptions)}')
     for k, why in sorted(build.exceptions.items()): rep.append(f'exception zn:{k} {by_marker[k]["name"]}: {why}')
     for c in sorted(cats, key=lambda c: order[c]):

@@ -359,6 +359,36 @@ static void tab_tests(void) {
     CHECK(!o.show && o.pass == CK_PAD_ZR, "ZR outside the pause menu is the game's");
 }
 
+// A category whose entries are all `none` is untracked: it reports how many entries it holds and no count; the totals leave it out
+static const char SCRUBS[] =
+    "#category\tBusiness Scrubs\n"
+    "s1\tKakariko Village\tBusiness Scrubs\tScrub one\tnone which struct means bought is unknown\n"
+    "s2\tHyrule Castle\tBusiness Scrubs\tScrub two\tnone which struct means bought is unknown\n"
+    "s3\tHyrule Castle\tBusiness Scrubs\tScrub three\tnone which struct means bought is unknown\n"
+    "g1\tKakariko Village\tGold Skulltulas\tGS\tcollected 5\n"
+    "g2\tHyrule Castle\tGold Skulltulas\tGS two\tnone shared id\n";
+
+static void untracked_tests(void) {
+    ck_table u;
+    char err[128];
+    CHECK(ck_parse(&u, SCRUBS, sizeof SCRUBS - 1, err, sizeof err) == 0, "a table with an untracked category parses");
+    signed char st[5] = { CK_NONE, CK_NONE, CK_NONE, CK_DONE, CK_NONE };
+    ck_counts s = ck_count(&u, st, 0, -1);
+    CHECK(s.entries == 3 && s.total == 0 && s.done == 0 && s.untracked, "an all-untracked category: its entries, nothing counted, flagged untracked");
+    ck_counts g = ck_count(&u, st, 1, -1);
+    CHECK(g.entries == 2 && g.total == 1 && g.done == 1 && !g.untracked, "a tracked category with one untracked entry is not untracked");
+    ck_counts all = ck_count(&u, st, -1, -1);
+    CHECK(all.entries == 5 && all.total == 1 && all.done == 1 && !all.untracked, "the overall count leaves the untracked entries out");
+    CHECK(ck_count(&u, st, -1, 1).total == 0 && ck_count(&u, st, -1, 1).entries == 3 && ck_count(&u, st, -1, 1).untracked, "an area of untracked entries only is untracked too");
+    ck_counts none = ck_count(&u, st, 7, -1);
+    CHECK(none.entries == 0 && !none.untracked, "a category without entries is not untracked");
+    ck_page p;
+    ck_page_init(&p, &u, st, -1, 4);
+    CHECK(ck_page_cat_untracked(&p, 0) && !ck_page_cat_untracked(&p, 1), "the page model says which categories are untracked");
+    ck_page_free(&p);
+    ck_free(&u);
+}
+
 int main(void) {
     parse_tests();
     hash_form_tests();
@@ -366,6 +396,7 @@ int main(void) {
     state_tests();
     page_tests();
     tab_tests();
+    untracked_tests();
     ck_free(&T);
     if (fails) { fprintf(stderr, "t_checklist: %d of %d checks failed\n", fails, checks); return 1; }
     printf("t_checklist: %d checks passed\n", checks);
