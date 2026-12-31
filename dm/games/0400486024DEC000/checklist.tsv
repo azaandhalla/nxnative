@@ -78,7 +78,7 @@ zn:64100019	Death Mountain Crater	Heart Pieces	Piece of Heart - Cliff	collected 
 zn:64100020	Death Mountain Crater	Heart Pieces	Piece of Heart - Volcano	collected 744856631664786545
 zn:64200030	Death Mountain Crater	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 6397182598322965076
 zn:64200029	Death Mountain Crater	Gold Skulltulas	Gold Skulltula - Entrance Crate	collected 18219295034534354574
-zn:64703008	Death Mountain Crater	Ocarina Songs	Bolero of Fire	collected 7405635065131269393
+zn:64703008	Death Mountain Crater	Ocarina Songs	Bolero of Fire	flag IsGet.Item_Melody_FireBolero
 zn:64700132	Death Mountain Crater	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_DeathMountainCrater
 zn:64700147	Death Mountain Crater	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64705029	Death Mountain Crater	Capacity & Upgrades	Double Magic	flag IsGet.Item_FairyBless_MPDouble
@@ -101,7 +101,7 @@ zn:64200055	Desert Colossus	Gold Skulltulas	Gold Skulltula - Bean Ride	collected
 zn:64200054	Desert Colossus	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 234735562946824289
 zn:64200053	Desert Colossus	Gold Skulltulas	Gold Skulltula - Rock Wall	collected 15057756765324812936
 zn:64702024	Desert Colossus	Fairy Thoughts	Fairy Thought	flag HaveReadHrlField_Note25
-zn:64703010	Desert Colossus	Ocarina Songs	Requiem of Spirit	collected 6553787065434503832
+zn:64703010	Desert Colossus	Ocarina Songs	Requiem of Spirit	flag IsGet.Item_Melody_SpiritRequiem
 zn:64700129	Desert Colossus	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_DesertColossus
 zn:64705033	Desert Colossus	Spells	Nayru's Love	flag IsGet.Item_NayruLove
 zn:64500102	Desert Colossus	Shields	Large Chest - Mirror Shield	flag 0x96828946
@@ -163,7 +163,7 @@ xs:gerudo_training_ground.9	Gerudo's Fortress	Silver Rupees	Silver Rupee (No. 9)
 zn:64600029	Gerudo's Fortress	Minigames	Gerudo Proving Grounds	none the game records only that the facility is open, not the prize won
 zn:64600028	Gerudo's Fortress	Minigames	Horseback Archery	none the game records only that the facility is open, not the prize won
 zn:64704006	Gerudo's Fortress	Weapons	Chest - Ice Arrow	flag 0x984cd824
-zn:64705053	Gerudo's Fortress	Tools & Quest Items	Gerudo Membership Card	collected 5366118530918270672
+zn:64705053	Gerudo's Fortress	Tools & Quest Items	Gerudo Membership Card	flag IsGet.Item_Token_Gerudo
 zn:64705024	Gerudo's Fortress	Capacity & Upgrades	Quiver Upgrade	flag MiniGame_HorseBackArchery_Get_Quiver
 xc:13501407288943710656	Gerudo's Fortress	Small Keys	Chest - Small Key (1 of 8)	flag 0xdfa226ef
 xc:11563468890171962383	Gerudo's Fortress	Small Keys	Chest - Small Key (2 of 8)	flag 0x66f10fdd
@@ -194,7 +194,7 @@ zn:64200047	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 83
 zn:64200048	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Carpenters' Camp Arch	collected 11535915511003753934
 zn:64200049	Gerudo Valley	Gold Skulltulas	Gold Skulltula - Carpenters' Tent	collected 13584527502619061465
 zn:64700127	Gerudo Valley	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_GerudoValley
-zn:64705044	Gerudo Valley	Tools & Quest Items	Broken Goron's Sword	collected 9406251474675307193
+zn:64705044	Gerudo Valley	Tools & Quest Items	Broken Goron's Sword	flag IsGet.Item_BrokenSword
 zn:64704007	Gerudo Valley	Other Treasure	Chest - Business Scrub Seed	flag 0xfac869dd
 zn:64704009	Gerudo Valley	Other Treasure	Chest - Green Rupee	flag 0xa1f6b6ae
 zn:64704008	Gerudo Valley	Other Treasure	Chest - Red Rupee (Gerudo valley chest)	flag 0x15f33ba0
@@ -203,11 +203,11 @@ zn:64704010	Gerudo Valley	Other Treasure	Chest - Red Rupee (Song of storms grott
 zn:64100018	Goron City	Heart Pieces	Piece of Heart - Spinning Pot	flag GoronLargePot_IsGetHeartPiece
 zn:64200032	Goron City	Gold Skulltulas	Gold Skulltula - Centerpiece	collected 18139423190738716302
 zn:64200031	Goron City	Gold Skulltulas	Gold Skulltula - Crate	collected 569390966671955163
-zn:64705015	Goron City	Weapons	Giant's Knife	collected 17027280679108631710
-zn:64705017	Goron City	Armor & Shields	Goron Tunic (gift from the Goron)	collected 9398851766599695705
+zn:64705015	Goron City	Weapons	Giant's Knife	flag IsGet.Weapon_Sword_Giant
+zn:64705017	Goron City	Armor & Shields	Goron Tunic (gift from the Goron)	flag IsGet.Armor_Adult_Goron
 zn:64705001	Goron City	Armor & Shields	Goron Tunic (shop)	collected 15075156905719609791
-zn:64705016	Goron City	Tools & Quest Items	Goron's Bracelet	collected 16898224563281343739
-zn:64705019	Goron City	Capacity & Upgrades	Bomb Bag Upgrade	collected 8605079872767834211
+zn:64705016	Goron City	Tools & Quest Items	Goron's Bracelet	flag IsGet.Armor_Child_Gauntlet_Goron
+zn:64705019	Goron City	Capacity & Upgrades	Bomb Bag Upgrade	flag GoronCity_GetBombBag_fromGoron006
 zn:64704012	Goron City	Other Treasure	Chest - Blue Rupee (1 of 2)	flag 0xf4bde2f0
 zn:64704017	Goron City	Other Treasure	Chest - Blue Rupee (2 of 2)	flag 0x3ebae67c
 zn:64704015	Goron City	Other Treasure	Chest - Green Rupee	flag 0x9ecb3abc
@@ -222,7 +222,7 @@ zn:64200023	Graveyard	Gold Skulltulas	Gold Skulltula - Behind Dampé's Hut	colle
 zn:64200022	Graveyard	Gold Skulltulas	Gold Skulltula - Bug Hole	collected 16798263777516949500
 zn:64702025	Graveyard	Fairy Thoughts	Fairy Thought (inside the Royal Family's Tomb)	flag HaveReadHrlField_Note26
 zn:64702016	Graveyard	Fairy Thoughts	Fairy Thought (outside the tomb)	flag HaveReadHrlField_Note16
-zn:64703004	Graveyard	Ocarina Songs	Sun's Song	collected 2245150612896652432
+zn:64703004	Graveyard	Ocarina Songs	Sun's Song	flag IsGet.Item_Melody_SunSong
 zn:64600031	Graveyard	Minigames	Dampé's Race	none the game records only that the facility is open, not the prize won
 zn:64600023	Graveyard	Minigames	Grave-Digging Tour	none the game records only that the facility is open, not the prize won
 zn:64700130	Graveyard	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_Graveyard
@@ -232,8 +232,8 @@ zn:64200052	Haunted Wasteland	Gold Skulltulas	Gold Skulltula - Temple	collected 
 zn:64704019	Haunted Wasteland	Other Treasure	Chest - Business Scrub Seed	flag 0xd2b4f309
 zn:64200012	Hyrule Castle	Gold Skulltulas	Gold Skulltula - Courtyard Tree	collected 9162653017526462607
 zn:64200013	Hyrule Castle	Gold Skulltulas	Gold Skulltula - Storm Grotto	collected 2504273934093629549
-zn:64703001	Hyrule Castle	Ocarina Songs	Zelda's Lullaby	collected 2031896050380468341
-zn:64705052	Hyrule Castle	Tools & Quest Items	Zelda's Letter	collected 13027585550451396507
+zn:64703001	Hyrule Castle	Ocarina Songs	Zelda's Lullaby	flag IsGet.Item_Melody_ZeldaLullaby
+zn:64705052	Hyrule Castle	Tools & Quest Items	Zelda's Letter	flag IsGet.Item_ZeldaLetter
 zn:64705028	Hyrule Castle	Capacity & Upgrades	Magic Meter	flag IsGet.Item_FairyBless_MP
 zn:64100004	Hyrule Field	Heart Pieces	Piece of Heart - Business Scrub	flag HyruleField_Enemy_Scrub_Business_HeartPiece_01
 zn:64100005	Hyrule Field	Heart Pieces	Piece of Heart - Hidden Chest	flag 0xda9dff2c
@@ -260,13 +260,13 @@ zn:64702008	Hyrule Field	Fairy Thoughts	Fairy Thought (7 of 10)	flag HaveReadHrl
 zn:64702009	Hyrule Field	Fairy Thoughts	Fairy Thought (8 of 10)	flag HaveReadHrlField_Note10
 zn:64702010	Hyrule Field	Fairy Thoughts	Fairy Thought (9 of 10)	flag HaveReadHrlField_Note11
 zn:64702005	Hyrule Field	Fairy Thoughts	Fairy Thought (near Lake Hylia)	flag HaveReadHrlField_Note06
-zn:64703005	Hyrule Field	Ocarina Songs	Song of Time	collected 4847465768312838458
+zn:64703005	Hyrule Field	Ocarina Songs	Song of Time	flag IsGet.Item_Melody_TimeSong
 zn:64700126	Hyrule Field	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_LakeHylia
 zn:64700145	Hyrule Field	Business Scrubs	Business Scrub (sells Bombs, Bombchus)	none the game keeps a record per scrub but which one means bought is not known
 zn:64700143	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Nuts, Bugs, Business Scrub Seed)	none the game keeps a record per scrub but which one means bought is not known
 zn:64700144	Hyrule Field	Business Scrubs	Business Scrub (sells Deku Seeds, Small Magic Jar)	none the game keeps a record per scrub but which one means bought is not known
 zn:64700146	Hyrule Field	Business Scrubs	Business Scrub (sells Piece of Heart)	none the game keeps a record per scrub but which one means bought is not known
-zn:64705038	Hyrule Field	Tools & Quest Items	Ocarina of Time	collected 2802436684568022035
+zn:64705038	Hyrule Field	Tools & Quest Items	Ocarina of Time	flag IsGet.Item_Ocarina_Time
 zn:64704021	Hyrule Field	Other Treasure	Chest - Purple Rupee	flag 0x78751372
 zn:64704020	Hyrule Field	Other Treasure	Chest - Red Rupee (1 of 2)	flag 0x76e7db96
 zn:64704023	Hyrule Field	Other Treasure	Chest - Red Rupee (2 of 2)	flag 0xb1c841f9
@@ -280,13 +280,13 @@ zn:64200021	Kakariko Village	Gold Skulltulas	Gold Skulltula - House of Skulltula
 zn:64200024	Kakariko Village	Gold Skulltulas	Gold Skulltula - Impa's House Roof	collected 3310819903461047792
 zn:64200017	Kakariko Village	Gold Skulltulas	Gold Skulltula - Town Tree	collected 7677963516305772491
 zn:64200018	Kakariko Village	Gold Skulltulas	Gold Skulltula - Watchtower	collected 15118290503807073158
-zn:64701002	Kakariko Village	Bottles	Bottle - Cucco Lady	collected 12103214172692277280
+zn:64701002	Kakariko Village	Bottles	Bottle - Cucco Lady	flag MiniGame_CatchCucco_IsCompleted
 zn:64703013	Kakariko Village	Ocarina Songs	Nocturne of Shadow	flag IsGet.Item_Melody_ShadowNocturne
-zn:64703006	Kakariko Village	Ocarina Songs	Song of Storms	collected 14052687419297808140
+zn:64703006	Kakariko Village	Ocarina Songs	Song of Storms	flag IsGet.Item_Melody_StormSong
 zn:64600030	Kakariko Village	Minigames	Kakariko Shooting Gallery	none the game records only that the facility is open, not the prize won
-zn:64705002	Kakariko Village	Armor & Shields	Hylian Shield	collected 6438218320520635418
+zn:64705002	Kakariko Village	Armor & Shields	Hylian Shield	flag IsGet.Weapon_Shield_Hylian
 zn:64705040	Kakariko Village	Tools & Quest Items	Cojiro	flag IsGet.Item_CojiroCucco
-zn:64705042	Kakariko Village	Tools & Quest Items	Odd Potion	collected 10539403194818447006
+zn:64705042	Kakariko Village	Tools & Quest Items	Odd Potion	flag IsGet.Item_OddPowder
 zn:64705039	Kakariko Village	Tools & Quest Items	Pocket Egg	flag IsGet.Item_PocketEgg
 zn:64705051	Kakariko Village	Tools & Quest Items	Stone of Agony	any flag IsGet.Item_AgonyStone | flag KakarikoVillage_GatheringTokenGold_GetReward20
 zn:64705049	Kakariko Village	Capacity & Upgrades	Adult's Wallet	any flag IsGet.Item_Wallet_Medium | flag KakarikoVillage_GatheringTokenGold_GetReward10
@@ -301,8 +301,8 @@ zn:64200001	Kokiri Forest	Gold Skulltulas	Gold Skulltula - Shop Bug Hole	collect
 zn:64700123	Kokiri Forest	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_KokiriForest
 zn:64700137	Kokiri Forest	Business Scrubs	Business Scrub	none the game keeps a record per scrub but which one means bought is not known
 zn:64704036	Kokiri Forest	Weapons	Chest - Kokiri Sword	flag 0x15c74de1
-zn:64705003	Kokiri Forest	Armor & Shields	Deku Shield	collected 6642704364901961822
-zn:64705037	Kokiri Forest	Tools & Quest Items	Fairy Ocarina	collected 9997977858748168231
+zn:64705003	Kokiri Forest	Armor & Shields	Deku Shield	flag IsGet.Weapon_Shield_Deku
+zn:64705037	Kokiri Forest	Tools & Quest Items	Fairy Ocarina	flag IsGet.Item_Ocarina_Fairy
 zn:64705056	Kokiri Forest	Capacity & Upgrades	Deku Stick Capacity Upgrade	flag LostWood_Enemy_Scrub_Business_DekuStickPouch_01
 zn:64704034	Kokiri Forest	Other Treasure	Chest - Blue Rupee (Midos chest bottom right)	flag 0x467020fd
 zn:64704032	Kokiri Forest	Other Treasure	Chest - Blue Rupee (Midos chest top left)	flag 0xf870d00b
@@ -318,11 +318,11 @@ zn:64200045	Lake Hylia	Gold Skulltulas	Gold Skulltula - Island Tree	collected 78
 zn:64200043	Lake Hylia	Gold Skulltulas	Gold Skulltula - Laboratory Back Wall	collected 13944703896577680014
 zn:64200042	Lake Hylia	Gold Skulltulas	Gold Skulltula - Laboratory Bug Hole	collected 7014193622407727514
 zn:64200044	Lake Hylia	Gold Skulltulas	Gold Skulltula - Laboratory Tank	collected 7388645484070660331
-zn:64701001	Lake Hylia	Bottles	Bottle - Letter	collected 474136620438465634
-zn:64703012	Lake Hylia	Ocarina Songs	Scarecrow's Song	collected 8913377100760149895
+zn:64701001	Lake Hylia	Bottles	Bottle - Letter	flag Get_StoneOfWater_GetRutoLetter
+zn:64703012	Lake Hylia	Ocarina Songs	Scarecrow's Song	flag IsGet.Item_Melody_ScarecrowSong
 zn:64600018	Lake Hylia	Minigames	Fishing Pond	none the game records only that the facility is open, not the prize won
 zn:64705036	Lake Hylia	Tools & Quest Items	Fire Arrows	collected 4598657944866228526
-zn:64705047	Lake Hylia	Tools & Quest Items	World's Finest Eye Drops	collected 4654696001836528482
+zn:64705047	Lake Hylia	Tools & Quest Items	World's Finest Eye Drops	flag IsGet.Item_EyeDrop
 zn:64705021	Lake Hylia	Capacity & Upgrades	Golden Scale	any flag IsGet.Item_Scale_Gold | flag MiniGame_Fishing_GetGoldScale
 zn:64704024	Lake Hylia	Other Treasure	Chest - Red Rupee (2 of 2)	flag 0xf549f813
 zn:64704022	Lake Hylia	Other Treasure	Chest - Red Rupee (Grotto chest)	flag 0xca18a6ed
@@ -330,10 +330,10 @@ zn:64100003	Lon Lon Ranch	Heart Pieces	Piece of Heart - Tower	collected 98149037
 zn:64200015	Lon Lon Ranch	Gold Skulltulas	Gold Skulltula - House Window	collected 15889002414176907668
 zn:64200016	Lon Lon Ranch	Gold Skulltulas	Gold Skulltula - Tower	collected 2730878115209290675
 zn:64200014	Lon Lon Ranch	Gold Skulltulas	Gold Skulltula - Tree	collected 341792603838029977
-zn:64701005	Lon Lon Ranch	Bottles	Bottle - Talon	collected 13992935491369868918
+zn:64701005	Lon Lon Ranch	Bottles	Bottle - Talon	flag IsClear_Minigame_FindOutCucco
 zn:64702002	Lon Lon Ranch	Fairy Thoughts	Fairy Thought (1 of 2)	flag HaveReadHrlField_Note01
 zn:64702014	Lon Lon Ranch	Fairy Thoughts	Fairy Thought (2 of 2)	flag HaveReadHrlField_Note15
-zn:64703002	Lon Lon Ranch	Ocarina Songs	Epona's Song	collected 16230097737274633186
+zn:64703002	Lon Lon Ranch	Ocarina Songs	Epona's Song	flag IsGet.Item_Melody_EponaSong
 zn:64600027	Lon Lon Ranch	Minigames	Horse Race	none the game records only that the facility is open, not the prize won
 zn:64600020	Lon Lon Ranch	Minigames	Super Cucco Game	none the game records only that the facility is open, not the prize won
 zn:64704025	Lon Lon Ranch	Other Treasure	Chest - Business Scrub Seed	flag 0x900d9849
@@ -350,11 +350,11 @@ zn:64700139	Lost Woods	Business Scrubs	Business Scrub (sells Bugs)	none the game
 zn:64700141	Lost Woods	Business Scrubs	Business Scrub (sells Deku Nut upgrade)	none the game keeps a record per scrub but which one means bought is not known
 zn:64700138	Lost Woods	Business Scrubs	Business Scrub (sells Deku Stick upgrade)	none the game keeps a record per scrub but which one means bought is not known
 zn:64700140	Lost Woods	Business Scrubs	Business Scrub (sells Recovery Hearts, Small Magic Jar)	none the game keeps a record per scrub but which one means bought is not known
-zn:64705041	Lost Woods	Tools & Quest Items	Odd Mushroom	collected 11959891550395380870
-zn:64705043	Lost Woods	Tools & Quest Items	Poacher's Saw	collected 4375222428486358625
+zn:64705041	Lost Woods	Tools & Quest Items	Odd Mushroom	flag IsGet.Item_OddMushroom
+zn:64705043	Lost Woods	Tools & Quest Items	Poacher's Saw	flag IsGet.Item_PoacherSaw
 zn:64705057	Lost Woods	Capacity & Upgrades	Deku Nut Capacity Upgrade (Business Scrub)	flag Lostwood_Enemy_Scrub_Business_DekuNutsPouch_01
 zn:64705027	Lost Woods	Capacity & Upgrades	Deku Nut Capacity Upgrade (Forest Stage (Mask of Truth))	flag LostWood_ScrubForestStage_TrueMaskEventLaunched
-zn:64705055	Lost Woods	Capacity & Upgrades	Deku Seed Bag Upgrade	collected 11203721189701744470
+zn:64705055	Lost Woods	Capacity & Upgrades	Deku Seed Bag Upgrade	flag LostWood_HitTargetOfDekuScrub_FirstClear
 zn:64705058	Lost Woods	Capacity & Upgrades	Deku Stick Capacity Upgrade (Business Scrub (Lost Woods))	flag LostWood_Enemy_Scrub_Business_DekuStickPouch_01
 zn:64705026	Lost Woods	Capacity & Upgrades	Deku Stick Capacity Upgrade (Forest Stage (Skull Mask))	flag LostWood_ScrubForestStage_SkullMaskEventLaunched
 zn:64704037	Lost Woods	Other Treasure	Chest - Purple Rupee	flag 0x6aa4ada3
@@ -362,15 +362,15 @@ zn:64100008	Market	Heart Pieces	Piece of Heart - Bombchu Bowling	flag MiniGame_B
 zn:64100006	Market	Heart Pieces	Piece of Heart - Lost Dog	flag SubEvent_FindRichard_GetHeartPiece
 zn:64100007	Market	Heart Pieces	Piece of Heart - Treasure Chest Shop	flag MiniGame_ChoiceTreasure_IsClear
 zn:64200011	Market	Gold Skulltulas	Gold Skulltula - Storage House	collected 8942465719711548237
-zn:64701003	Market	Bottles	Bottle - Market	collected 6177505292770218128
-zn:64701004	Market	Bottles	Bottle - Poe Collector	collected 8611096237640158008
-zn:64703011	Market	Ocarina Songs	Prelude of Light	collected 17258643134046384342
+zn:64701003	Market	Bottles	Bottle - Market	flag Market_Item_Bottle_TutorialEvent_Cleared
+zn:64701004	Market	Bottles	Bottle - Poe Collector	atleast GhostShop_CouponNum 500
+zn:64703011	Market	Ocarina Songs	Prelude of Light	flag IsGet.Item_Melody_LightPrelude
 zn:64600025	Market	Minigames	Bombchu Bowling Alley	none the game records only that the facility is open, not the prize won
 zn:64600026	Market	Minigames	Shooting Gallery	none the game records only that the facility is open, not the prize won
 zn:64600024	Market	Minigames	Treasure Chest Game	none the game records only that the facility is open, not the prize won
-zn:64705034	Market	Weapons	Master Sword	collected 1016238122178870176
-zn:64705007	Market	Armor & Shields	Hylian Shield	collected 7804057436886816165
-zn:64705035	Market	Tools & Quest Items	Light Arrows	collected 2669233513522124871
+zn:64705034	Market	Weapons	Master Sword	flag IsGet.Weapon_Sword_Master
+zn:64705007	Market	Armor & Shields	Hylian Shield	flag IsGet.Weapon_Shield_Hylian
+zn:64705035	Market	Tools & Quest Items	Light Arrows	flag IsGet.Item_Arrow_Light
 zn:64705025	Market	Capacity & Upgrades	Bomb Bag Upgrade	flag MiniGame_BombchuBowling_ClearFirstTime
 zn:64705022	Market	Capacity & Upgrades	Deku Seed Bag Upgrade	flag MiniGame_HitTarget_HrlCity_Get_BulletBag
 zn:64705009	Market	Masks	Bunny Hood	collected 10828340057543190252
@@ -382,8 +382,8 @@ zn:64705006	Market	Masks	Skull Mask	collected 3777780974748551665
 zn:64705004	Market	Masks	Spooky Mask	collected 3435311694892283854
 zn:64705012	Market	Masks	Zora Mask	collected 13988066728703442945
 zn:64200007	Sacred Forest Meadow	Gold Skulltulas	Gold Skulltula - Maze Wall	collected 14473218207379268379
-zn:64703007	Sacred Forest Meadow	Ocarina Songs	Minuet of Forest	collected 2635950690175086930
-zn:64703003	Sacred Grove	Ocarina Songs	Saria's Song	collected 11400624851672845615
+zn:64703007	Sacred Forest Meadow	Ocarina Songs	Minuet of Forest	flag IsGet.Item_Melody_ForestMinuet
+zn:64703003	Sacred Grove	Ocarina Songs	Saria's Song	flag IsGet.Item_Melody_SariaSong
 zn:64704038	Sacred Grove	Other Treasure	Chest - Business Scrub Seed	flag 0x9367c55c
 zn:64704039	Sacred Grove	Other Treasure	Chest - Purple Rupee	flag 0x3af5e0e3
 zn:64100026	Zora's Domain	Heart Pieces	Piece of Heart - Torches	flag 0xa1678ed9
@@ -410,7 +410,7 @@ zn:64200034	Zora's River	Gold Skulltulas	Gold Skulltula - Pillar	collected 86959
 zn:64200035	Zora's River	Gold Skulltulas	Gold Skulltula - Zora's Domain Entrance	collected 9450239379321634455
 zn:64702012	Zora's River	Fairy Thoughts	Fairy Thought	flag HaveReadHrlField_Note13
 zn:64700128	Zora's River	Magic Bean Spots	Magic Bean Spot	flag Gimmick_MagicBeanSoil_ZoraRiver02
-zn:64705054	Zora's River	Tools & Quest Items	Magic Beans	collected 67200453501163901
+zn:64705054	Zora's River	Tools & Quest Items	Magic Beans	flag IsGet.Item_MagicBean
 zn:64704041	Zora's River	Other Treasure	Chest - Business Scrub Seed	flag 0x6f484a36
 zn:64700030	Inside the Deku Tree	Heart Containers	Heart Container - Gohma	collected 17948245526767051747
 zn:64200059	Inside the Deku Tree	Gold Skulltulas	Gold Skulltula - Basement Bars	collected 18075358844331090388
