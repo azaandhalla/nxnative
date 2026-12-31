@@ -39,6 +39,44 @@ static void order_tests(void) {
     ck_free(&o);
 }
 
+// `flag 0x...` and `atleast 0x... n` give the 32-bit hash itself (the table's chests carry the hash of their "opened" flag); a name is hashed
+static void hash_form_tests(void) {
+    static const char H[] =
+        "c1\tA\tC\tChest\tflag 0xa0000003\n"
+        "c2\tA\tC\tShort\tflag 0x1f\n"
+        "c3\tA\tC\tCount\tatleast 0xba6bd213 5\n"
+        "c4\tA\tC\tEither\tany collected 7 | flag 0xBA6BD213\n"
+        "c5\tA\tC\tNamed\tflag test\n"
+        "c6\tA\tC\tNamed count\tatleast test 5\n";
+    char err[128];
+    ck_table t;
+    int line = ck_parse(&t, H, sizeof H - 1, err, sizeof err);
+    CHECK(line == 0, "a table with hash forms parses");
+    if (line) return;
+    CHECK(t.e[0].rule.kind == CK_R_FLAG && t.e[0].rule.hash == 0xa0000003u, "flag takes 0x and up to 8 hex digits as the hash");
+    CHECK(t.e[1].rule.kind == CK_R_FLAG && t.e[1].rule.hash == 0x1fu, "a short hash is the number itself");
+    CHECK(t.e[2].rule.kind == CK_R_ATLEAST && t.e[2].rule.hash == 0xba6bd213u && t.e[2].rule.n == 5, "atleast takes a hash and a count");
+    CHECK(t.e[3].rule.alt[1].kind == CK_R_FLAG && t.e[3].rule.alt[1].hash == 0xba6bd213u, "a hash form works inside any, in either case");
+    CHECK(t.e[4].rule.hash == t.e[2].rule.hash && t.e[4].rule.kind == CK_R_FLAG, "the hash form and the named form (murmur3 of test) give the same atom");
+    CHECK(t.e[5].rule.kind == CK_R_ATLEAST && t.e[5].rule.hash == t.e[2].rule.hash && t.e[5].rule.n == t.e[2].rule.n, "the same for atleast");
+    ck_free(&t);
+    const char *bad[] = {
+        "a\tX\tY\tN\tflag 0x\n",                         // no digits
+        "a\tX\tY\tN\tflag 0x123456789\n",                // nine digits
+        "a\tX\tY\tN\tflag 0xzz\n",                       // not hex
+        "a\tX\tY\tN\tflag 0x12g4\n",
+        "a\tX\tY\tN\tatleast 0x 3\n",
+        "# c\n\na\tX\tY\tN\tflag A\nb\tX\tY\tN\tatleast 0xfffffffff 3\n",   // line 4
+    };
+    int want[] = {1, 1, 1, 1, 1, 4};
+    for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+        ck_table b;
+        int l = ck_parse(&b, bad[i], strlen(bad[i]), err, sizeof err);
+        CHECK(l == want[i] && err[0], "a malformed hash is rejected with its line number and a message");
+        if (!l) ck_free(&b);
+    }
+}
+
 static void parse_tests(void) {
     CHECK(ck_murmur3("", 0) == 0u, "murmur3 of the empty string is 0");
     CHECK(ck_murmur3("test", 4) == 0xba6bd213u, "murmur3 of test");
@@ -323,6 +361,7 @@ static void tab_tests(void) {
 
 int main(void) {
     parse_tests();
+    hash_form_tests();
     order_tests();
     state_tests();
     page_tests();

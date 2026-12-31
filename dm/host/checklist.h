@@ -81,6 +81,21 @@ static inline int ck_atoi64(const char *s, int64_t *out) {
     return 1;
 }
 
+// A game-data name's hash: `0x` and 1 to 8 hex digits are the hash itself, any other word is a name and is hashed. Returns 0 on success, else a message
+static inline const char *ck_name_hash(const char *w, uint32_t *h) {
+    if (w[0] != '0' || w[1] != 'x') { *h = ck_murmur3(w, strlen(w)); return 0; }
+    size_t n = strlen(w + 2);
+    if (n < 1 || n > 8) return "a hash is 0x and 1 to 8 hex digits";
+    uint32_t v = 0;
+    for (const char *p = w + 2; *p; p++) {
+        int d = *p >= '0' && *p <= '9' ? *p - '0' : *p >= 'a' && *p <= 'f' ? *p - 'a' + 10 : *p >= 'A' && *p <= 'F' ? *p - 'A' + 10 : -1;
+        if (d < 0) return "a hash is 0x and 1 to 8 hex digits";
+        v = v << 4 | (uint32_t)d;
+    }
+    *h = v;
+    return 0;
+}
+
 // One collected / flag / atleast rule. Returns 0 on success, else a message
 static inline const char *ck_parse_atom(char *s, ck_atom *a) {
     s = ck_trim(s);
@@ -101,7 +116,9 @@ static inline const char *ck_parse_atom(char *s, ck_atom *a) {
         a->kind = CK_R_COLLECTED; a->id = v;
     } else if (!strcmp(s, "flag")) {
         if (!*arg || strchr(arg, ' ')) return "flag needs one name";
-        a->kind = CK_R_FLAG; a->hash = ck_murmur3(arg, strlen(arg));
+        const char *m = ck_name_hash(arg, &a->hash);
+        if (m) return m;
+        a->kind = CK_R_FLAG;
     } else if (!strcmp(s, "atleast")) {
         char *sp2 = strrchr(arg, ' ');
         if (!sp2) return "atleast needs a name and a count";
@@ -109,7 +126,9 @@ static inline const char *ck_parse_atom(char *s, ck_atom *a) {
         char *name = ck_trim(arg);
         if (!*name || strchr(name, ' ')) return "atleast needs one name";
         if (!ck_atoi64(ck_trim(sp2 + 1), &a->n)) return "atleast count is not a number";
-        a->kind = CK_R_ATLEAST; a->hash = ck_murmur3(name, strlen(name));
+        const char *m = ck_name_hash(name, &a->hash);
+        if (m) return m;
+        a->kind = CK_R_ATLEAST;
     } else return "unknown rule";
     return 0;
 }

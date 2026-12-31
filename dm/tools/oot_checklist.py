@@ -9,8 +9,10 @@ Inputs (nothing of them is stored in the repository except what this tool derive
     order, English names, areas, and the scene-name to area table (`SCENE_TO_AREA`) the page uses to open on Link's area;
   * Hero's Chronicle (MIT), `origin/nightly` at the pinned commit, read with `git show`: its Gerudo Training Ground and Inside Ganon's
     Castle silver rupee rows (which Zelda Notes lacks);
-  * the 1.1.1 RomFS: the Banc files of those two dungeons, whose actor hashes are the ids of their chests and silver rupees (every file
-    read must have the SHA-256 it had in 1.1.1);
+  * the 1.1.1 RomFS: the Banc files of those two dungeons, whose actor hashes are the ids of their chests and silver rupees, and GameDataList,
+    whose treasure-box struct (hash 0xce0c4dfe: MurmurHash3 of a chest's decimal placement id -> the Bool hash of its "opened" flag) gives every
+    chest its rule `flag 0x<hash>`, and which every flag and count of the table must exist in as a Bool or an Int (every file read must have
+    the SHA-256 it had in 1.1.1);
   * the research result files of the checklist work (`--notes`): `flag_rules.tsv` (the rule of each entry whose Zelda Notes id is shared or
     not a number), `extra_chests.tsv` (the dungeon chests Zelda Notes lacks) and `spot_names.tsv` (names that tell duplicates apart).
 
@@ -42,6 +44,9 @@ import oot_formats as of             # noqa: E402
 import oot_checklist_assets as ca    # noqa: E402
 
 PACK = 'Pack/ZsDic.pack.zs'
+GDL = 'GameData/GameDataList.Product.110.byml.zs'
+TRAPPED_CHEST = 'Obj_TBox_A_04'
+CHEST_STRUCT = 0xce0c4dfe       # GameDataList's treasure-box struct: MurmurHash3 of a chest placement's decimal id -> the Bool hash of its "opened" flag
 NIGHTLY = 'origin/nightly'
 # the two dungeons Zelda Notes lacks chests and silver rupees of: scene (Banc folder) -> the area their entries get (as Zelda Notes' chests there)
 EXTRA_SCENES = {'GerudoTrainingGround': "Gerudo's Fortress", 'InsideGanonCastle': "Ganon's Castle"}
@@ -79,6 +84,7 @@ BUILD = Build(
     hc_commit='677e971',
     romfs_hashes={
         PACK: '1f35801d24503905093bb2f6634e5779c1413ca7e6756421160e44d996e60904',
+        GDL: 'e7000369f9f8d838cc35e076d756014874f8193a5e0b6cc8e74bb649516de7f1',
         _banc('GerudoTrainingGround', 'Static'): 'd312e8842f3b3b245362529047d9c0b2d4bd405f4bcef5787e14290150b3e81d',
         _banc('GerudoTrainingGround', 'Dynamic'): 'ce31d06105455d661d9e2d6aa74c78b2f0d5a116749fef44656108806eb18749',
         _banc('InsideGanonCastle', 'Static'): 'a664c0fa9b171b80b7ddae98a0f46e1653c05106c6fb8ab7e3bf3789bfbedfaf',
@@ -179,11 +185,32 @@ class Entry:
     spot: str = ''
     order: tuple = ()
     sort_name: str = ''
+    src: str = ''                   # where the rule came from: chest struct, collected table, named flag, none
 
 
 # ---- rules ------------------------------------------------------------------------------------------
 
 _ATOM = re.compile(r'(collected \d{1,20}|flag [A-Za-z0-9_.]+|atleast [A-Za-z0-9_.]+ \d+)')
+_HASH = re.compile(r'0x[0-9a-f]{1,8}')
+
+
+def mm3(text: str) -> int:
+    """MurmurHash3 x86_32, seed 0: the game's hash of a game-data name (dm/host/checklist.h ck_murmur3)."""
+    d, M = text.encode(), 0xffffffff
+    h, n = 0, len(d)
+    for i in range(0, n - n % 4, 4):
+        k = int.from_bytes(d[i:i + 4], 'little') * 0xcc9e2d51 & M
+        k = (k << 15 | k >> 17) & M
+        h ^= k * 0x1b873593 & M
+        h = ((h << 13 | h >> 19) & M) * 5 + 0xe6546b64 & M
+    t = d[n - n % 4:]
+    if t:
+        k = int.from_bytes(t, 'little') * 0xcc9e2d51 & M
+        k = (k << 15 | k >> 17) & M
+        h ^= k * 0x1b873593 & M
+    h ^= n
+    h ^= h >> 16; h = h * 0x85ebca6b & M; h ^= h >> 13; h = h * 0xc2b2ae35 & M; h ^= h >> 16
+    return h
 
 
 def check_rule(rule: str, what: str) -> str:
@@ -192,7 +219,43 @@ def check_rule(rule: str, what: str) -> str:
         raise ToolError(f'{what}: bad rule {rule!r}')
     for a in alts:
         if a.startswith('collected ') and int(a[10:]) >= 2 ** 64: raise ToolError(f'{what}: id does not fit in 64 bits in {rule!r}')
+        w = a.split(' ')
+        if w[0] != 'collected' and w[1].startswith('0x') and not _HASH.fullmatch(w[1]): raise ToolError(f'{what}: {w[1]!r} is not 1 to 8 lower-case hex digits in {rule!r}')
     return rule
+
+
+class GameData:
+    """What the table needs of GameDataList: the Bool and Int hashes (a rule names one of them) and the treasure-box struct."""
+
+    def __init__(self, doc):
+        try:
+            data = doc['Data']
+            self.bools = {e['Hash'] for e in data['Bool']}
+            self.ints = {e['Hash'] for e in data['Int']}
+            structs = [x for x in data['Struct'] if x['Hash'] == CHEST_STRUCT]
+            if len(structs) != 1: raise ToolError(f'GameDataList has {len(structs)} structs with hash 0x{CHEST_STRUCT:08x} (the treasure boxes), not one')
+            self.chests = {m['Hash']: m['Value'] for m in structs[0]['DefaultValue']}
+        except (KeyError, TypeError) as e:
+            raise ToolError(f'GameDataList has not the layout the tool reads: {e!r}') from e
+
+    def chest_flag(self, placement: int, what: str) -> str | None:
+        """The rule of a chest: `flag 0x<hash>`, or None when the placement is not in the struct."""
+        v = self.chests.get(mm3(str(placement)))
+        if v is None: return None
+        if v not in self.bools: raise ToolError(f'{what}: its chest flag 0x{v:08x} is not a Bool of GameDataList')
+        return f'flag 0x{v:08x}'
+
+    def check(self, rule: str, what: str) -> str:
+        """A rule whose every flag is a Bool and every count an Int of GameDataList (a name is hashed, 0x... is the hash)."""
+        for a in (rule[4:].split(' | ') if rule.startswith('any ') else [rule]):
+            w = a.split(' ')
+            if w[0] == 'collected': continue
+            h = int(w[1], 16) if w[1].startswith('0x') else mm3(w[1])
+            kind, have = ('flag', self.bools) if w[0] == 'flag' else ('atleast', self.ints)
+            if h not in have:
+                other = 'an Int' if h in self.ints else 'a Bool' if h in self.bools else None
+                raise ToolError(f'{what}: {w[1]} (0x{h:08x}) is not a {"Bool" if kind == "flag" else "Int"} of GameDataList' + (f' (it is {other})' if other else ''))
+        return rule
 
 
 # ---- the RomFS ----------------------------------------------------------------------------------------
@@ -247,6 +310,7 @@ def build_table(a, build: Build) -> Result:
     romfs_files = read_romfs(of.RomFS(a.romfs), build)
     dicts = of.load_dicts(romfs_files[PACK])
     actors = {s: banc_actors(romfs_files, dicts, s) for s in EXTRA_SCENES}
+    gd = GameData(oot_byml.parse(of.zs_decompress(romfs_files[GDL], dicts)))
 
     # categories: the included names in Zelda Notes' menu order (the smallest menu order of equal names)
     order: dict[str, tuple] = {}
@@ -270,7 +334,7 @@ def build_table(a, build: Build) -> Result:
     included = [m for m in markers if cat_name.get(m['cat']) in INCLUDED]
 
     flag_rows = read_tsv(notes / 'flag_rules.tsv', ('zn_id', 'rule'))
-    flag = {r['zn_id']: check_rule(r['rule'], f'flag_rules.tsv {r["zn_id"]}') for r in flag_rows}
+    flag = {r['zn_id']: gd.check(check_rule(r['rule'], f'flag_rules.tsv {r["zn_id"]}'), f'flag_rules.tsv {r["zn_id"]}') for r in flag_rows}
     if len(flag) != len(flag_rows): raise ToolError('flag_rules.tsv: a marker has two rules')
     by_marker = {m['id']: m for m in included}
     for k in list(flag) + list(build.exceptions):
@@ -285,23 +349,30 @@ def build_table(a, build: Build) -> Result:
         if trackable:
             if m['id'] in flag or m['id'] in build.exceptions:
                 raise ToolError(f'marker {m["id"]} ({name}) has a unique id and needs no rule, but flag_rules.tsv or the exception list has one')
-            rule = f'collected {g}'
+            rule = gd.chest_flag(g, f'marker {m["id"]} ({name})')
+            src = 'chest struct' if rule else 'collected table'
+            rule = rule or f'collected {g}'
         elif m['id'] in flag and m['id'] in build.exceptions:
             raise ToolError(f'marker {m["id"]} ({name}) is both ruled and an exception')
         elif m['id'] in flag:
-            rule = flag[m['id']]
+            rule, src = flag[m['id']], 'named flag'
+            if re.fullmatch(r'collected \d+', rule) and gd.chest_flag(int(rule[10:]), f'marker {m["id"]} ({name})'):    # a chest whose id is shared: its own flag, not the table
+                rule, src = gd.chest_flag(int(rule[10:]), name), 'chest struct'
+            elif rule.startswith('collected') or ' collected ' in rule: src = 'collected table'
         elif m['id'] in build.exceptions:
             rule = 'none ' + text_ok(build.exceptions[m['id']], f'exception {m["id"]}')
+            src = 'none'
         else:
             problems.append(f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]}): no rule (shared or no id) and not on the exception list')
             continue
-        entries.append(Entry(f'zn:{m["id"]}', text_ok(area_of(m), f'marker {m["id"]} area'), cat_name[m['cat']], name, rule, 'zn', order=(0, int(m['id']))))
+        entries.append(Entry(f'zn:{m["id"]}', text_ok(area_of(m), f'marker {m["id"]} area'), cat_name[m['cat']], name, rule, 'zn', src=src, order=(0, int(m['id']))))
     if problems: raise ToolError('\n  '.join(['entries without a rule:'] + problems))
     zn_ids = {game_id(m) for m in markers if game_id(m)}
 
     # extra chests
     tbox = {s: {x['hash'] for x in acts if x['gyaml'].startswith('Obj_TBox')} for s, acts in actors.items()}
-    seen = set()
+    gyaml = {s: {x['hash']: x['gyaml'] for x in acts} for s, acts in actors.items()}
+    seen, trapped = set(), 0
     for n, r in enumerate(read_tsv(notes / 'extra_chests.tsv', ('map', 'id_u64', 'category', 'area', 'name', 'hc_name', 'hc_confidence')), 1):
         scene = r['map']
         if scene not in EXTRA_SCENES: raise ToolError(f'extra_chests.tsv row {n}: map {scene} is not one of {", ".join(EXTRA_SCENES)}')
@@ -312,7 +383,12 @@ def build_table(a, build: Build) -> Result:
         seen.add(cid)
         if r['category'] not in CHEST_CATEGORIES: raise ToolError(f'extra_chests.tsv row {n}: category {r["category"]!r} is not a checklist category')
         spot = r['hc_name'] if r['hc_name'] and r['hc_confidence'] in HC_CHEST_CONFIDENCE else ''
-        entries.append(Entry(f'xc:{cid}', text_ok(r['area'], f'chest {cid} area'), r['category'], text_ok(r['name'], f'chest {cid}'), f'collected {cid}', 'chest',
+        rule = gd.chest_flag(cid, f'extra_chests.tsv row {n}: chest {cid}')
+        if not rule and gyaml[scene][cid] == TRAPPED_CHEST:         # a trapped chest holds nothing and sets no flag
+            trapped += 1
+            continue
+        if not rule: raise ToolError(f'extra_chests.tsv row {n}: chest {cid} ({r["name"]}) has no member in GameDataList\'s treasure-box struct 0x{CHEST_STRUCT:08x}')
+        entries.append(Entry(f'xc:{cid}', text_ok(r['area'], f'chest {cid} area'), r['category'], text_ok(r['name'], f'chest {cid}'), rule, 'chest', src='chest struct',
                              spot=text_ok(spot, f'chest {cid} spot') if spot else '', order=(1, n)))
 
     # extra silver rupees: Hero's Chronicle's rows of the two dungeons, ranks resolved to actor hashes
@@ -340,10 +416,10 @@ def build_table(a, build: Build) -> Result:
             raise ToolError(f'lines.tsv {f[0]}: its actors are already entries')
         seen.update(hashes)
         rule = ' | '.join(f'collected {h}' for h in hashes)
-        rule = check_rule(('any ' + rule) if len(hashes) > 1 else rule, f[0])
+        rule = gd.check(check_rule(('any ' + rule) if len(hashes) > 1 else rule, f[0]), f[0])
         num = int(m.group(2))
         n += 1
-        entries.append(Entry(f'xs:{m.group(1)}.{num}', EXTRA_SCENES[scene], 'Silver Rupees', f'Silver Rupee (No. {num})', rule, 'silver', order=(2, n)))
+        entries.append(Entry(f'xs:{m.group(1)}.{num}', EXTRA_SCENES[scene], 'Silver Rupees', f'Silver Rupee (No. {num})', rule, 'silver', src='collected table', order=(2, n)))
 
     # duplicate names within an area: Hero's Chronicle's / the notes' spot name, else "(k of n)"
     spots = {r['zn_id']: r for r in read_tsv(notes / 'spot_names.tsv', ('zn_id', 'spot_name', 'confidence'))}
@@ -372,10 +448,12 @@ def build_table(a, build: Build) -> Result:
         if e.cat not in order: raise ToolError(f'{e.id}: category {e.cat!r} is not in Zelda Notes\' menu order')
 
     entries.sort(key=lambda e: (area_order.get(e.area, len(area_order)), e.area, order[e.cat], e.name, e.order))
+    gdl_sha = build.romfs_hashes[GDL]
     head = [
         '# Ocarina of Time 1.1.1 collectibles checklist (generated by dm/tools/oot_checklist.py; do not edit).',
         f'# Sources: Zelda Notes {zn} (data/markers.json, data/categories.json, SCENE_TO_AREA); Hero\'s Chronicle {NIGHTLY} {hc} (data/lines.tsv silver rupee rows);',
-        '# the 1.1.1 RomFS (Banc files of Gerudo Training Ground and Inside Ganon\'s Castle); notes of the checklist research (flag rules, dungeon chests, spot names).',
+        '# the 1.1.1 RomFS (Banc files of Gerudo Training Ground and Inside Ganon\'s Castle; GameDataList sha256 ' + gdl_sha + ': the chests\' flags and the check of every flag);',
+        '# notes of the checklist research (flag rules, dungeon chests, spot names).',
         '# Both sources are MIT licensed: their notices are in checklist_NOTICES.txt.',
         '# Columns: id, area, category, name, rule (grammar: dm/host/checklist.h). Sorted by area (scene order), category (Zelda Notes menu order), name.',
     ]
@@ -393,8 +471,11 @@ def build_table(a, build: Build) -> Result:
     rep = [f'oot_checklist: {build.name}', f'sources: zelda-notes {zn[:12]}, heros-chronicle {NIGHTLY} {hc[:12]}']
     for c in sorted(cats, key=lambda c: order[c]): rep.append(f'{c} {cats[c]}')
     rep.append(f'total {sum(cats.values())}')
-    rep.append(f'flag rules {sum(1 for e in entries if e.kind == "zn" and e.id[3:] in flag)} (entries ticked from game-data flags)')
+    src = {k: sum(1 for e in entries if e.src == k) for k in ('chest struct', 'collected table', 'named flag')}
+    rep.append('rule sources: ' + ', '.join(f'{k} {v}' for k, v in src.items()))
+    rep.append(f'flag rules {src["named flag"]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
     rep.append(f'extra chests {sum(1 for e in entries if e.kind == "chest")}')
+    rep.append(f'trapped chests dropped {trapped}')
     rep.append(f'extra silver rupees {sum(1 for e in entries if e.kind == "silver")}')
     rep.append(f'disambiguated {by_spot + by_k} ({by_spot} by spot name, {by_k} by k of n)')
     rep.append(f'exceptions {len(build.exceptions)}')

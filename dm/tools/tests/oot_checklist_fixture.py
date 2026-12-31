@@ -3,7 +3,7 @@
     w = World(root)        writes four inputs under `root` and has `w.build` (an oot_checklist.Build that pins them)
       w.zn          a Zelda Notes clone (a real repository, one commit): data/{markers,categories}.json, packages/core/src/index.mjs, LICENSE
       w.hc          a Hero's Chronicle clone whose origin/nightly is one commit: data/lines.tsv, LICENSE
-      w.romfs       a RomFS folder: Pack/ZsDic.pack.zs and the Banc files of two scenes (GerudoTrainingGround, InsideGanonCastle)
+      w.romfs       a RomFS folder: Pack/ZsDic.pack.zs, a GameDataList (`gdl_doc`: Bool and Int entries and the treasure-box struct) and the Banc files of two scenes (GerudoTrainingGround, InsideGanonCastle)
       w.notes       the research result files (flag_rules.tsv, extra_chests.tsv, spot_names.tsv)
     The tables below are the contents; a test changes one and calls `w.rewrite_*()` (or edits files directly).
     byml(obj, big=True) writes a BYML v7 document of dicts, lists, str, bool, int, uint (`U64(n)` for 64-bit), float.
@@ -20,6 +20,27 @@ from pathlib import Path
 import oot_fixture as fx
 
 PACK, SCENES = 'Pack/ZsDic.pack.zs', ('GerudoTrainingGround', 'InsideGanonCastle')
+GDL = 'GameData/GameDataList.Product.110.byml.zs'
+CHEST_STRUCT = 0xce0c4dfe                  # the treasure-box struct of GameDataList: MurmurHash3(decimal placement id) -> the chest's "opened" Bool hash
+
+
+def mm3(text: str) -> int:
+    """MurmurHash3 x86_32, seed 0 (the fixture's own copy: the tests compare the tool's with it and with known vectors)."""
+    d, M = text.encode(), 0xffffffff
+    h, n = 0, len(d)
+    for i in range(0, n - n % 4, 4):
+        k = int.from_bytes(d[i:i + 4], 'little') * 0xcc9e2d51 & M
+        k = (k << 15 | k >> 17) & M
+        h ^= k * 0x1b873593 & M
+        h = ((h << 13 | h >> 19) & M) * 5 + 0xe6546b64 & M
+    t = d[n - n % 4:]
+    if t:
+        k = int.from_bytes(t, 'little') * 0xcc9e2d51 & M
+        k = (k << 15 | k >> 17) & M
+        h ^= k * 0x1b873593 & M
+    h ^= n
+    h ^= h >> 16; h = h * 0x85ebca6b & M; h ^= h >> 13; h = h * 0xc2b2ae35 & M; h ^= h >> 16
+    return h
 
 
 def banc_path(scene: str, kind: str) -> str:
@@ -148,6 +169,8 @@ MARKERS = [
     ('1011', '64022', 'Market', 'Chest - Hylian Shield', '1000000000000000011'),
     ('1012', '64005', 'Spirit Temple', 'Silver Rupee', '1000000000000000012'),
     ('1013', '64005', 'Spirit Temple', 'Silver Rupee', '1000000000000000013'),
+    ('1014', '64021', 'Market', 'Chest - Shared Id', '1000000000000000014'),       # a chest whose id Zelda Notes also gave a shop marker: it has a rule in flag_rules.tsv
+    ('1015', '64031', 'Market', 'Another Shop', '1000000000000000014'),
 ]
 INDEX_MJS = """export const SCENE_TO_AREA = {
   KokiriForest: 'Kokiri Forest',
@@ -168,10 +191,26 @@ ZN_LICENSE = 'MIT License\n\nCopyright (c) 2026 Diefrttt\n\nPermission is hereby
 HC_LICENSE = 'MIT License\n\nCopyright (c) 2026 Hero Chronicle Authors\n\nPermission is hereby granted (heros-chronicle fixture)\n'
 
 # GTG: chests with these item names; Static actor order matters for silver ranks
-GTG_CHESTS = [(2001, 'Obj_TBox_A_01'), (2002, 'Obj_TBox_A_01'), (2003, 'Obj_TBox_A_01')]
+GTG_CHESTS = [(2001, 'Obj_TBox_A_01'), (2002, 'Obj_TBox_A_01'), (2003, 'Obj_TBox_A_01'), (2004, 'Obj_TBox_A_04')]      # 2004 is trapped: no flag, nothing in it
 GTG_SILVER = [3001, 3002, 3003, 3004]                     # ranks 1..4
 IGC_CHESTS = [(4001, 'Obj_TBox_A_03_NoBake')]
 IGC_SILVER = [5001, 5002]
+
+# placement id -> the hash of its chest's "opened" flag (the treasure-box struct); the Bool names the flag-rule rows use
+CHEST_FLAGS = {1000000000000000003: 0xa0000003, 1000000000000000004: 0xa0000004, 1000000000000000005: 0xa0000005, 1000000000000000011: 0xa0000011, 1000000000000000014: 0xa0000014,
+               2001: 0xa0002001, 2002: 0xa0002002, 2003: 0xa0002003, 4001: 0xa0004001}
+FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow']
+INT_NAMES = ['Rupee_Count']
+
+
+def gdl_doc(chests=CHEST_FLAGS, bools=FLAG_NAMES, ints=INT_NAMES) -> dict:
+    flags = sorted(set(chests.values()) | {mm3(n) for n in bools})
+    return {'Data': {
+        'Bool': [{'DefaultValue': False, 'Hash': h, 'ResetTypeValue': 8, 'SaveFileIndex': 0} for h in flags],
+        'Int': [{'DefaultValue': 0, 'Hash': mm3(n), 'ResetTypeValue': 8, 'SaveFileIndex': 0} for n in ints],
+        'Struct': [{'DefaultValue': [{'Hash': mm3(str(i)), 'Value': v} for i, v in chests.items()], 'Hash': CHEST_STRUCT, 'ResetTypeValue': 0, 'SaveFileIndex': -1},
+                   {'DefaultValue': [{'Hash': 1, 'Value': 2}], 'Hash': 77, 'ResetTypeValue': 0, 'SaveFileIndex': -1}]}}
+
 
 HC_LINES = '\n'.join([
     '# header comment',
@@ -186,12 +225,14 @@ FLAG_HEAD = ['zn_id', 'name', 'area', 'category', 'zn_game_id', 'rule', 'basis',
 FLAG_ROWS = [
     ['1006', 'Golden Scale', 'Lake Hylia', 'Capacity & Upgrades', '1000000000000000006', 'any flag IsGet.Item_Scale_Gold | flag MiniGame_Fishing_GetGoldScale', 'b', 'high', ''],
     ['1009', 'Nocturne of Shadow', 'Graveyard', 'Ocarina Songs', 'Dm_MelodyGet_Shadow', 'flag IsGet.Item_Song_Shadow', 'b', 'high', ''],
+    ['1014', 'Chest - Shared Id', 'Market', 'Other Treasure', '1000000000000000014', 'collected 1000000000000000014', 'b', 'high', 'chest opened'],
 ]
 CHEST_HEAD = ['map', 'banc_entry', 'mapparam_entry', 'id_u64', 'item', 'category', 'area', 'name', 'hc_id', 'hc_name', 'hc_candidates', 'hc_confidence', 'room', 'pos_xyz', 'note']
 CHEST_ROWS = [
     ['GerudoTrainingGround', 'x', '-', '2001', 'Small Key', 'Small Keys', "Gerudo's Fortress", 'Chest - Small Key', '', '', '', '', 'room 1', '0,0,0', ''],
     ['GerudoTrainingGround', 'x', '-', '2002', 'Blue Rupee', 'Other Treasure', "Gerudo's Fortress", 'Chest - Blue Rupee', 'chest.gerudo_training_ground.some_chest', 'Some chest', '', 'high', 'room 1', '0,0,0', ''],
     ['GerudoTrainingGround', 'x', '-', '2003', 'Blue Rupee', 'Other Treasure', "Gerudo's Fortress", 'Chest - Blue Rupee', 'chest.gerudo_training_ground.other_chest', 'Other chest', '', 'low', 'room 1', '0,0,0', ''],
+    ['GerudoTrainingGround', 'x', '-', '2004', 'Trapped Chest', 'Other Treasure', "Gerudo's Fortress", 'Trapped Chest', '', '', '', '', 'room 1', '0,0,0', ''],
     ['InsideGanonCastle', 'x', '-', '4001', 'Boss Key', 'Boss Keys', "Ganon's Castle", 'Boss Key Chest', '', '', '', '', 'room 24', '0,0,0', ''],
 ]
 SPOT_HEAD = ['zn_id', 'area', 'name', 'dup', 'spot_name', 'source', 'confidence', 'hc_id', 'note']
@@ -237,13 +278,14 @@ class World:
         (self.notes / 'spot_names.tsv').write_text(tsv(SPOT_HEAD, spots))
 
     def romfs_files(self):
-        return [PACK] + [banc_path(s, k) for s in SCENES for k in ('Static', 'Dynamic')]
+        return [PACK, GDL] + [banc_path(s, k) for s in SCENES for k in ('Static', 'Dynamic')]
 
-    def write_romfs(self, gtg_silver=GTG_SILVER):
+    def write_romfs(self, gtg_silver=GTG_SILVER, gdl=None):
         d = fx.dicts()
         files = {PACK: fx.zs(fx.sarc({'zs.zsdic': d[1], 'bcett.byml.zsdic': d[3]}))}
         docs = {('GerudoTrainingGround', 'Static'): GTG_CHESTS[:1], ('GerudoTrainingGround', 'Dynamic'): GTG_CHESTS[1:],
                 ('InsideGanonCastle', 'Static'): IGC_CHESTS, ('InsideGanonCastle', 'Dynamic'): []}
+        files[GDL] = fx.zs(byml(gdl or gdl_doc(), self.big), 3)
         silver = {('GerudoTrainingGround', 'Static'): gtg_silver, ('InsideGanonCastle', 'Static'): IGC_SILVER}
         for (s, k), chests in docs.items():
             files[banc_path(s, k)] = fx.zs(byml({'Actors': actors([(h, g) for h, g in chests], silver.get((s, k), [])), 'Version': 7}, self.big), 3)

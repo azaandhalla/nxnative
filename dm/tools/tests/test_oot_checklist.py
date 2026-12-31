@@ -72,7 +72,7 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(t['zn:1001'][1:4], ['Kokiri Forest', 'Gold Skulltulas', 'Gold Skulltula - Tree'])
         self.assertNotIn('zn:1007', t)      # a gossip stone
         self.assertNotIn('zn:1008', t)      # a shop
-        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 11)
+        self.assertEqual(len([i for i in t if i.startswith('zn:')]), 12)
 
     def test_rows_are_sorted_by_area_then_category_menu_order_and_equal_category_names_merge(self):
         r = rows(self.table())
@@ -118,7 +118,7 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(t['zn:1009'][4], 'flag IsGet.Item_Song_Shadow')
 
     def test_an_entry_without_a_rule_fails_the_build_and_writes_nothing(self):
-        self.w.write_notes(flag=fx.FLAG_ROWS[:1])
+        self.w.write_notes(flag=[r for r in fx.FLAG_ROWS if r[0] != '1009'])
         code, out, err = self.go()
         self.assertEqual(code, 1)
         self.assertIn('zn:1009', err)
@@ -126,7 +126,7 @@ class BuilderTest(unittest.TestCase):
         self.assertFalse(self.out.exists() or self.notices.exists())
 
     def test_an_entry_on_the_exception_list_is_listed_without_a_tick_rule(self):
-        self.w.write_notes(flag=fx.FLAG_ROWS[:1])
+        self.w.write_notes(flag=[r for r in fx.FLAG_ROWS if r[0] != '1009'])
         b = dataclasses.replace(self.w.build, exceptions={'1009': 'flag not found in this build'})
         code, out, err = self.go(b)
         self.assertEqual((code, err), (0, ''), out)
@@ -144,6 +144,110 @@ class BuilderTest(unittest.TestCase):
         code, out, err = self.go(b)
         self.assertEqual(code, 1)
         self.assertIn('9999', err)
+
+    # ---- chests: the flag the game sets when a chest is opened
+
+    def test_the_hash_function_is_murmurhash3_x86_32_seed_0(self):
+        self.assertEqual(oc.mm3('test'), 0xba6bd213)            # published test vectors
+        self.assertEqual(oc.mm3('Hello, world!'), 0xc0363e43)
+        self.assertEqual(oc.mm3(''), 0)
+        for text in ('1', '12', '123', '1234', 'IsGet.Item_Scale_Gold', '18446744073709551615'):
+            self.assertEqual(oc.mm3(text), fx.mm3(text), text)
+
+    def test_a_chest_ticks_from_the_flag_the_treasure_box_struct_names_for_its_placement(self):
+        t = self.by_id()
+        self.assertEqual(t['zn:1003'][4], 'flag 0xa0000003')
+        self.assertEqual(t['zn:1011'][4], 'flag 0xa0000011')          # a chest in another category
+        self.assertEqual(t['zn:1001'][4], 'collected 1000000000000000001')      # a Skulltula is not in the struct: the collected table
+        self.assertEqual(t['zn:1002'][4], 'collected 1000000000000000002')
+
+    def test_a_chest_whose_id_is_shared_and_ruled_by_hand_as_collected_ticks_from_its_chest_flag_too(self):
+        self.assertEqual(self.by_id()['zn:1014'][4], 'flag 0xa0000014')
+
+    def test_the_struct_is_found_by_its_hash_not_by_its_position(self):
+        doc = fx.gdl_doc()
+        doc['Data']['Struct'].reverse()
+        self.w.write_romfs(gdl=doc)
+        self.w.build = self.rehash()
+        self.assertEqual(self.by_id(self.w.build)['xc:2001'][4], 'flag 0xa0002001')
+
+    def test_a_chest_missing_from_the_struct_fails_and_writes_nothing(self):
+        self.w.write_romfs(gdl=fx.gdl_doc({k: v for k, v in fx.CHEST_FLAGS.items() if k != 2003}))
+        self.w.build = self.rehash()
+        code, out, err = self.go(self.w.build)
+        self.assertEqual(code, 1)
+        self.assertIn('2003', err)
+        self.assertFalse(self.out.exists() or self.notices.exists())
+
+    def test_a_trapped_chest_has_no_flag_and_is_left_out(self):
+        t = self.by_id()
+        self.assertNotIn('xc:2004', t)
+        code, out, err = self.go()
+        self.assertIn('trapped chests dropped 1', out)
+
+    def test_no_treasure_box_struct_fails(self):
+        doc = fx.gdl_doc()
+        doc['Data']['Struct'] = doc['Data']['Struct'][1:]
+        self.w.write_romfs(gdl=doc)
+        self.w.build = self.rehash()
+        code, out, err = self.go(self.w.build)
+        self.assertEqual(code, 1)
+        self.assertIn('0xce0c4dfe', err)
+
+    def test_a_chest_whose_flag_is_not_a_bool_fails(self):
+        chests = dict(fx.CHEST_FLAGS); chests[2001] = 0xdead0001            # a hash GameDataList has no Bool for
+        doc = fx.gdl_doc(chests)
+        doc['Data']['Bool'] = [b for b in doc['Data']['Bool'] if b['Hash'] != 0xdead0001]
+        self.w.write_romfs(gdl=doc)
+        self.w.build = self.rehash()
+        code, out, err = self.go(self.w.build)
+        self.assertEqual(code, 1)
+        self.assertIn('0xdead0001', err)
+        self.assertFalse(self.out.exists())
+
+    # ---- every flag and count the table asks for must exist in GameDataList with the right type
+
+    def flag_rows(self, rule):
+        rows = [list(r) for r in fx.FLAG_ROWS]
+        rows[1][5] = rule
+        return rows
+
+    def test_a_flag_rule_naming_a_flag_gamedatalist_does_not_have_fails_and_writes_nothing(self):
+        self.w.write_notes(flag=self.flag_rows('flag IsGet.Item_Song_Nope'))
+        code, out, err = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn('IsGet.Item_Song_Nope', err)
+        self.assertFalse(self.out.exists() or self.notices.exists())
+
+    def test_every_alternative_of_an_any_rule_is_checked(self):
+        self.w.write_notes(flag=self.flag_rows('any flag IsGet.Item_Song_Shadow | flag IsGet.Item_Song_Nope'))
+        code, out, err = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn('IsGet.Item_Song_Nope', err)
+
+    def test_a_flag_rule_naming_an_int_fails_and_an_atleast_rule_naming_a_bool_fails(self):
+        for rule in ('flag Rupee_Count', 'atleast IsGet.Item_Song_Shadow 2'):
+            self.w.write_notes(flag=self.flag_rows(rule))
+            code, out, err = self.go()
+            self.assertEqual(code, 1, rule)
+            self.assertFalse(self.out.exists(), rule)
+
+    def test_an_atleast_rule_on_an_int_and_a_flag_given_as_a_hash_are_accepted(self):
+        self.w.write_notes(flag=self.flag_rows('any atleast Rupee_Count 200 | flag 0xa0000003'))
+        t = self.by_id()
+        self.assertEqual(t['zn:1009'][4], 'any atleast Rupee_Count 200 | flag 0xa0000003')
+
+    def test_a_hash_rule_for_a_flag_gamedatalist_does_not_have_fails(self):
+        self.w.write_notes(flag=self.flag_rows('flag 0x12345678'))
+        code, out, err = self.go()
+        self.assertEqual(code, 1)
+        self.assertIn('0x12345678', err)
+
+    def test_a_malformed_hash_in_a_rule_fails(self):
+        for rule in ('flag 0x', 'flag 0x123456789', 'flag 0xzz'):
+            self.w.write_notes(flag=self.flag_rows(rule))
+            code, out, err = self.go()
+            self.assertEqual(code, 1, rule)
 
     # ---- duplicates
 
@@ -170,10 +274,10 @@ class BuilderTest(unittest.TestCase):
 
     # ---- extras
 
-    def test_extra_chests_become_entries_with_their_category_and_a_collected_rule(self):
+    def test_extra_chests_become_entries_with_their_category_and_their_chest_flag(self):
         t = self.by_id()
-        self.assertEqual(t['xc:2001'][1:], ["Gerudo's Fortress", 'Small Keys', 'Chest - Small Key', 'collected 2001'])
-        self.assertEqual(t['xc:4001'][1:], ["Ganon's Castle", 'Boss Keys', 'Boss Key Chest', 'collected 4001'])
+        self.assertEqual(t['xc:2001'][1:], ["Gerudo's Fortress", 'Small Keys', 'Chest - Small Key', 'flag 0xa0002001'])
+        self.assertEqual(t['xc:4001'][1:], ["Ganon's Castle", 'Boss Keys', 'Boss Key Chest', 'flag 0xa0004001'])
         self.assertEqual(t['xc:2002'][3], 'Chest - Blue Rupee (Some chest)')       # a duplicate named by Hero's Chronicle's row
         self.assertEqual(t['xc:2003'][3], 'Chest - Blue Rupee (2 of 2)')           # its row is only low confidence
 
@@ -212,7 +316,8 @@ class BuilderTest(unittest.TestCase):
     # ---- refusals
 
     def test_other_commits_and_other_files_are_refused_and_nothing_is_written(self):
-        for name, build in (('zn', dataclasses.replace(self.w.build, zn_commit='0' * 7)),
+        for name, build in (('gdl', dataclasses.replace(self.w.build, romfs_hashes={**self.w.build.romfs_hashes, fx.GDL: '0' * 64})),
+                            ('zn', dataclasses.replace(self.w.build, zn_commit='0' * 7)),
                             ('hc', dataclasses.replace(self.w.build, hc_commit='1234567')),
                             ('romfs', dataclasses.replace(self.w.build, romfs_hashes={**self.w.build.romfs_hashes, fx.PACK: '0' * 64}))):
             code, out, err = self.go(build)
@@ -263,6 +368,7 @@ class BuilderTest(unittest.TestCase):
         joined = '\n'.join(head)
         self.assertIn(self.w.zn_sha, joined)
         self.assertIn(self.w.hc_sha, joined)
+        self.assertIn(self.w.build.romfs_hashes[fx.GDL][:12], joined)      # the GameDataList the chest flags came from
         self.assertIn('checklist_NOTICES.txt', joined)
         n = self.notices.read_text()
         self.assertIn('Diefrttt', n)
@@ -275,9 +381,10 @@ class BuilderTest(unittest.TestCase):
     def test_the_report_has_the_counts_the_maintainer_needs(self):
         code, out, err = self.go()
         self.assertEqual(code, 0)
-        self.assertIn('total 18', out)
+        self.assertIn('total 19', out)
         self.assertIn('Gold Skulltulas 1', out)
         self.assertIn('Silver Rupees 5', out)           # 2 from zelda-notes, 3 from the two dungeons
+        self.assertIn('rule sources: chest struct 9, collected table 8, named flag 2', out)
         self.assertIn('flag rules 2', out)              # entries ticked from game-data flags (the research file's rules)
         self.assertIn('extra chests 4', out)
         self.assertIn('extra silver rupees 3', out)
