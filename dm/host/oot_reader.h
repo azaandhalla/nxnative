@@ -3,7 +3,7 @@
 //
 //   oot_open(r, read, ctx, main_base, text_len, build_id, why, whyn)   1 when the reader is active; 0 when off (wrong build), with the one log line in why either way
 //   oot_reader_of(r)                                                    the ck_reader to hand to ck_eval / ck_area_from_scenes
-// "Pause menu open" and the current Plus tab are not in memory (ticket 10), so the reader does not answer them.
+//   oot_pause(r, &open, &tab)                                           "Plus menu open" and the Plus menu's current tab (ticket 10), the pause-menu signal of the front end
 //
 // GameDataMgr (found through its global's slot, which is read on every query because the manager is made after boot):
 //   +0xc58 u32 count, +0xc60 pointer: the collected table, 16-byte entries sorted by u64 id; the byte at +12 is 1 when collected
@@ -27,12 +27,26 @@
 #define OOT_MAX_SCENES 8
 #define OOT_SCENE_LEN 64
 #define OOT_TRIES 3
+// The pause menu (ticket 10; notes in the game note, "Pause menu signal"). Two objects, both found from globals in main's bss:
+//   UI manager: the pointer at main+0x4e84518; u32 count @+8 and the pointer to an array of that many object pointers @+0x10 (the screens and the AI-graph nodes, null entries allowed).
+//     The array holds the pointer to UIPlusMenuScreen's second base (its vptr is main+0x4bebea0, entry 2 in 1.1.1; found by that vptr, not by the index). u32 @+0x1a8 of it is 1 while
+//     the Plus menu is closed and 0 from its first frame (0.4 s after the press) to the frame it closes (0.3 s after B); it is a "hidden" flag, so any other value is unknown.
+//   Menu state: the pointer at main+0x4e7cfa8; s32 @+0x538 (copy at +0x530) is the Plus menu's page, set by the AI-graph node SeqExecuteTransitionPlusMenu (main+0x32c5400):
+//     0 Collection, 3 Equipment, 4 Items, 5 System. It keeps the last page while the menu is closed (and the menu reopens on it), so it means a tab only while the menu is open.
+#define OOT_UIMGR_SLOT 0x4e84518ull
+#define OOT_MENU_SLOT 0x4e7cfa8ull
+#define OOT_PLUS_VPTR 0x4bebea0ull
+#define OOT_PLUS_HIDDEN 0x1a8u
+#define OOT_PLUS_PAGE 0x538u
+#define OOT_MAX_SCREENS 512
 
 typedef int (*oot_read_fn)(void *ctx, uint64_t addr, void *out, size_t n);   // 1 when all n bytes were read
 
 typedef struct {
     oot_read_fn read; void *ctx;
     uint64_t slot;                 // guest address of the GameDataMgr* global
+    uint64_t main_base;
+    uint64_t plus;                 // the UIPlusMenuScreen subobject last found (0 = not yet)
     char scene_buf[OOT_MAX_SCENES][OOT_SCENE_LEN + 1];
 } oot_reader;
 
@@ -91,7 +105,7 @@ static inline uint64_t oot_locate_slot(const oot_reader *r, uint64_t main_base, 
 // build's fixed offset.
 static inline int oot_open(oot_reader *r, oot_read_fn read, void *ctx, uint64_t main_base, uint64_t text_len, const char *build_id, char *why, size_t whyn) {
     memset(r, 0, sizeof *r);
-    r->read = read; r->ctx = ctx;
+    r->read = read; r->ctx = ctx; r->main_base = main_base;
     if (!oot_build_ok(build_id)) {
         if (why && whyn) snprintf(why, whyn, "checklist: off, main build %s is not Ocarina of Time 1.1.1 (%s)", build_id && *build_id ? build_id : "unknown", OOT_BUILD_ID);
         return 0;
@@ -189,6 +203,40 @@ static inline const char *oot_scene(void *c, int i) {
         return i >= 0 && i < na ? r->scene_buf[i] : NULL;
     }
     return NULL;   // unreadable: no scene names (the page opens on the sidebar)
+}
+
+// ---- the pause menu
+static inline int oot_plus_vptr(const oot_reader *r, uint64_t p) { uint64_t v; return oot_rd(r, p, &v, 8) && v == r->main_base + OOT_PLUS_VPTR; }
+static inline uint64_t oot_find_plus(oot_reader *r) {
+    if (r->plus && oot_plus_vptr(r, r->plus)) return r->plus;
+    r->plus = 0;
+    uint64_t mgr, arr; uint32_t n;
+    if (!oot_rd(r, r->main_base + OOT_UIMGR_SLOT, &mgr, 8) || !oot_rd(r, mgr + 8, &n, 4) || !oot_rd(r, mgr + 16, &arr, 8) || n == 0 || n > OOT_MAX_SCREENS) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint64_t p;
+        if (oot_rd(r, arr + 8ull * i, &p, 8) && p && oot_plus_vptr(r, p)) return r->plus = p;
+    }
+    return 0;
+}
+static inline int oot_pause_once(oot_reader *r, int *open, ck_gametab *tab) {
+    uint64_t scr = oot_find_plus(r), st; uint32_t hidden; int32_t page;
+    if (!scr || !oot_rd(r, scr + OOT_PLUS_HIDDEN, &hidden, 4) || hidden > 1) return 0;
+    *open = !hidden; *tab = CK_TAB_UNKNOWN;
+    if (*open && oot_rd(r, r->main_base + OOT_MENU_SLOT, &st, 8) && st >= 0x1000 && oot_rd(r, st + OOT_PLUS_PAGE, &page, 4))
+        *tab = page == 0 ? CK_TAB_COLLECTION : page == 3 ? CK_TAB_EQUIPMENT : page == 4 ? CK_TAB_ITEMS : page == 5 ? CK_TAB_SYSTEM : CK_TAB_UNKNOWN;
+    return 1;
+}
+// Whether the Plus menu is open and its tab. Returns 0 when the signal cannot be read (open 0, tab unknown: the core's fallback and the page stay off); the tab is CK_TAB_UNKNOWN
+// when it cannot be read or is a value the build does not use. Read twice and compared, like the other answers
+static inline int oot_pause(oot_reader *r, int *open, ck_gametab *tab) {
+    *open = 0; *tab = CK_TAB_UNKNOWN;
+    for (int i = 0; i < OOT_TRIES; i++) {
+        int o1, o2; ck_gametab t1, t2;
+        if (!oot_pause_once(r, &o1, &t1)) return 0;
+        if (!oot_pause_once(r, &o2, &t2)) return 0;
+        if (o1 == o2 && t1 == t2) { *open = o1; *tab = t1; return 1; }
+    }
+    return 0;
 }
 
 static inline ck_reader oot_reader_of(oot_reader *r) { ck_reader k = { r, oot_collected, oot_flag_bool, oot_flag_int, oot_scene }; return k; }
