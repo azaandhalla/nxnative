@@ -14,7 +14,7 @@ Neither gives me what I want: a plain checklist inside the game that ticks itsel
 
 ## Solution
 
-A **Checklist** tab in the game's pause menu, between Items and System: Collection | Equipment | Items | **Checklist** | System. It lists about 525 collectibles grouped by area and category, each ticked automatically from the game's own state.
+A **Checklist** tab in the game's pause menu, between Items and System: Collection | Equipment | Items | **Checklist** | System. It lists 561 collectibles grouped by area and category, each ticked automatically from the game's own state.
 
 - Ticks appear the moment an item is picked up. Loading an existing save shows everything it already has as ticked.
 - The page follows the look of the Longshot Achievements mod's pause page:
@@ -58,7 +58,7 @@ Found while designing (grilling session, 2026-12-30). Sources: the clones in the
 5. As a player, I want the tab bar to show five labels with Checklist highlighted while I'm on it, so that I always know which tab I'm on.
 6. As a player, I want the game's own tabs to behave exactly as before when I'm not on Checklist.
 7. As a player, I want the page to look like part of the game: its font, colours, panels and borders, so that it doesn't feel pasted in.
-8. As a player, I want an overall count ("Checklist 210 / 525") at the top of the sidebar.
+8. As a player, I want an overall count ("Checklist 210 / 561") at the top of the sidebar.
 9. As a player, I want "All" and each category with its count in the sidebar (e.g. "Gold Skulltulas 19 / 100"), so that I can see progress per kind at a glance.
 10. As a player, I want each category to show the game's own icon where one exists, so that categories are recognisable.
 11. As a player, I want the icons from the Zelda Notes or Hero's Chronicle data used where the game has none, and plain text otherwise.
@@ -85,7 +85,7 @@ Found while designing (grilling session, 2026-12-30). Sources: the clones in the
 32. As a player, I want heart pieces (36) and heart containers (8) listed.
 33. As a player, I want chests listed by what's inside: small keys, boss keys, maps, compasses, equipment and other treasure.
 34. As a player, I want the chests of Gerudo Training Ground and Inside Ganon's Castle listed too, so that the chest list is complete.
-35. As a player, I want silver rupees (45) listed.
+35. As a player, I want silver rupees (80) listed.
 36. As a player, I want Fairy Thoughts (23) listed.
 37. As a player, I want tools and quest items, capacity upgrades, weapons, equipment, armour, shields, masks, bottles and spells listed.
 38. As a player, I want Business Scrubs, Big Poes, cows, Magic Bean spots, minigame prizes and ocarina songs listed.

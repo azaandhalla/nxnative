@@ -17,6 +17,28 @@ static const char TABLE[] =
 
 static ck_table T;
 
+// #category rows order the sidebar's categories; categories they do not name follow in order of first appearance, names no entry uses are ignored
+static const char ORDERED[] =
+    "#category\tCapacity & Upgrades\n"
+    "#category\tNobody Has This\n"
+    "#category\tGold Skulltulas\n"
+    "#category\tGold Skulltulas\n"
+    "a1\tKakariko Village\tGold Skulltulas\tGS\tnone x\n"
+    "a2\tKakariko Village\tHeart Pieces\tHP\tnone x\n"
+    "a3\tHyrule Castle\tCapacity & Upgrades\tQuiver\tnone x\n"
+    "a4\tHyrule Castle\tBottles\tBottle\tnone x\n";
+
+static void order_tests(void) {
+    ck_table o;
+    char err[128];
+    CHECK(ck_parse(&o, ORDERED, sizeof ORDERED - 1, err, sizeof err) == 0, "a table with #category rows parses");
+    CHECK(o.ncats == 4 && !strcmp(o.cats[0], "Capacity & Upgrades") && !strcmp(o.cats[1], "Gold Skulltulas") && !strcmp(o.cats[2], "Heart Pieces") && !strcmp(o.cats[3], "Bottles"),
+          "listed categories first in the listed order, the others after them by first appearance");
+    CHECK(o.e[0].cat == 1 && o.e[1].cat == 2 && o.e[2].cat == 0 && o.e[3].cat == 3, "entries follow their category to its new place");
+    CHECK(!strcmp(o.cats[o.e[2].cat], "Capacity & Upgrades") && !strcmp(o.cats[o.e[3].cat], "Bottles"), "entry category names stay right");
+    ck_free(&o);
+}
+
 static void parse_tests(void) {
     CHECK(ck_murmur3("", 0) == 0u, "murmur3 of the empty string is 0");
     CHECK(ck_murmur3("test", 4) == 0xba6bd213u, "murmur3 of test");
@@ -301,6 +323,7 @@ static void tab_tests(void) {
 
 int main(void) {
     parse_tests();
+    order_tests();
     state_tests();
     page_tests();
     tab_tests();

@@ -15,8 +15,8 @@ Inputs (nothing of them is stored in the repository except what this tool derive
     not a number), `extra_chests.tsv` (the dungeon chests Zelda Notes lacks) and `spot_names.tsv` (names that tell duplicates apart).
 
 Output: one TSV (the grammar of dm/host/checklist.h ck_parse: id, area, category, name, rule, plus `#scene` rows) and a notices file with both
-licences.  Rows are sorted by area (the order of the scene table), then category (Zelda Notes' menu order), then name; the sidebar's category
-order is therefore the order of first appearance in that sort.  Fails closed, writing nothing: another commit or file hash, a missing input, an
+licences.  Rows are sorted by area (the order of the scene table), then category (Zelda Notes' menu order), then name; as that scrambles the order of
+first appearance, `#category<TAB>name` header rows give the sidebar's category order (Zelda Notes' menu order; ck_parse honours them).  Fails closed, writing nothing: another commit or file hash, a missing input, an
 entry without a rule that is not on the exception list (Build.exceptions, each with its reason), a stale rule, a chest that is not in its map,
 a silver rank beyond the scene's actors, duplicate names left.  The output is deterministic.  Needs zstandard and git.  The game files stay in
 the NSP folder.  Findings and decisions: the game note.
@@ -369,7 +369,8 @@ def build_table(a, build: Build) -> Result:
         '# Both sources are MIT licensed: their notices are in checklist_NOTICES.txt.',
         '# Columns: id, area, category, name, rule (grammar: dm/host/checklist.h). Sorted by area (scene order), category (Zelda Notes menu order), name.',
     ]
-    body = [f'#scene\t{s}\t{ar}' for s, ar in scenes] + ['\t'.join((e.id, e.area, e.cat, e.name, e.rule)) for e in entries]
+    present = {e.cat for e in entries}
+    body = [f'#category\t{c}' for c in sorted(present, key=lambda c: order[c])] + [f'#scene\t{s}\t{ar}' for s, ar in scenes] + ['\t'.join((e.id, e.area, e.cat, e.name, e.rule)) for e in entries]
     text = '\n'.join(head + body) + '\n'
     notices = ('Notices for dm/games/0400486024DEC000/checklist.tsv.\n\nThe table is derived from the data of two MIT licensed projects:\n\n'
                f'1. Zelda Notes (https://github.com/Diefrttt/zelda-notes), commit {zn}\n\n{licenses[0].rstrip()}\n\n'

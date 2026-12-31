@@ -1,9 +1,9 @@
 // Collectibles checklist core (the Checklist tab of a game's pause menu; Ocarina of Time first, docs: .scratch/oot-checklist/spec.md). Pure and header-only like home_quit.h, so
 // tests/t_checklist.c checks it without a game, a window or a controller. Four parts:
 //   1. the table (ck_parse): UTF-8 TSV, `#` lines are comments, one row per entry: id, area, category, name, rule. `#scene<TAB>scene name<TAB>area` comments map the game's
-//      scene names to an area. Rules: `collected <u64>` (the id is in the game's collected table), `flag <name>` (a game-data boolean, stored as its MurmurHash3 x86_32 with
+//      scene names to an area; `#category<TAB>name` comments give the sidebar's category order. Rules: `collected <u64>` (the id is in the game's collected table), `flag <name>` (a game-data boolean, stored as its MurmurHash3 x86_32 with
 //      seed 0), `atleast <name> <n>` (a game-data integer >= n), `any <rule> | <rule> ...` (any of those three) and `none <reason>` (cannot be tracked: shown without a tick,
-//      not counted). Areas and categories keep the order of their first row.
+//      not counted). Areas keep the order of their first row, categories that of their `#category` rows, then of their first row.
 //   2. the state of every entry (ck_eval) through a reader the game side fills in (ck_reader: each call answers a value or unknown) and the counts (ck_count).
 //   3. the page model (ck_page): the selected category (or All), Hide collected, the focus (sidebar or column 1 to 3), the cursor and scroll of each column, the rows flowed
 //      into three columns under area headings, and the navigation with hold-to-accelerate (ck_repeat, which the caller ticks).
@@ -149,6 +149,24 @@ static inline int ck_intern(const char ***list, int *n, const char *s) {
     return (*n)++;
 }
 
+// The sidebar's category order: the names of the #category rows first, in their order, then the other categories in order of first appearance (a name no entry uses is ignored).
+// The rows are sorted by area, so first appearance alone would scramble the generated table's order. Returns an error message or 0
+static inline const char *ck_order_cats(ck_table *t, const char **ord, int nord) {
+    int *newi = (int *)malloc((size_t)t->ncats * sizeof *newi);
+    const char **nc = (const char **)malloc((size_t)t->ncats * sizeof *nc);
+    if (!newi || !nc) { free(newi); free((void *)nc); return "out of memory"; }
+    for (int i = 0; i < t->ncats; i++) newi[i] = -1;
+    int k = 0;
+    for (int j = 0; j < nord; j++)
+        for (int i = 0; i < t->ncats; i++)
+            if (newi[i] < 0 && !strcmp(t->cats[i], ord[j])) { newi[i] = k; nc[k++] = t->cats[i]; break; }
+    for (int i = 0; i < t->ncats; i++) if (newi[i] < 0) { newi[i] = k; nc[k++] = t->cats[i]; }
+    for (int e = 0; e < t->n; e++) t->e[e].cat = newi[t->e[e].cat];
+    memcpy((void *)t->cats, nc, (size_t)t->ncats * sizeof *nc);
+    free(newi); free((void *)nc);
+    return 0;
+}
+
 // Parses the table. Returns 0, or the line number (from 1) of the first malformed row with a message in err (the table is then empty and needs no ck_free)
 static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err, size_t errn) {
     memset(t, 0, sizeof *t);
@@ -159,6 +177,7 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
     t->buf[len] = 0;
     int line = 0;
     const char *msg = 0;
+    const char **ord = 0; int nord = 0;    // the names of the #category rows
     char *p = t->buf;
     while (*p && !msg) {
         char *nl = strchr(p, '\n');
@@ -171,7 +190,13 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
         p = next;
         if (!ll) continue;
         if (ln[0] == '#') {
-            if (!strncmp(ln, "#scene\t", 7)) {
+            if (!strncmp(ln, "#category\t", 10)) {
+                if (!ln[10] || strchr(ln + 10, '\t')) { msg = "category row needs one name"; break; }
+                const char **o = (const char **)realloc((void *)ord, (size_t)(nord + 1) * sizeof *o);
+                if (!o) { msg = "out of memory"; break; }
+                ord = o;
+                ord[nord++] = ln + 10;
+            } else if (!strncmp(ln, "#scene\t", 7)) {
                 char *name = ln + 7, *tab = strchr(name, '\t');
                 if (!tab || strchr(tab + 1, '\t') || !*name || !tab[1]) { msg = "scene row needs a scene name and an area"; break; }
                 *tab = 0;
@@ -210,6 +235,8 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
         if (m) { msg = m; break; }
         t->n++;
     }
+    if (!msg && nord) msg = ck_order_cats(t, ord, nord);
+    free((void *)ord);
     if (msg) {
         if (err && errn) snprintf(err, errn, "line %d: %s", line, msg);
         ck_free(t);

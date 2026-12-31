@@ -97,6 +97,15 @@ class BuilderTest(unittest.TestCase):
         self.assertIn(['GanonCastle', "Ganon's Castle"], scenes)
         self.assertEqual(len(scenes), 10)
 
+    def test_category_rows_give_the_sidebar_order_of_zelda_notes_menu_not_of_first_appearance(self):
+        text = self.table()
+        cats = [l.split('\t')[1:] for l in text.splitlines() if l.startswith('#category\t')]
+        self.assertEqual(cats, [[c] for c in ['Heart Pieces', 'Gold Skulltulas', 'Ocarina Songs', 'Silver Rupees', 'Weapons', 'Capacity & Upgrades', 'Small Keys', 'Boss Keys', 'Other Treasure']])
+        seen = []
+        for x in rows(text):
+            if x[2] not in seen: seen.append(x[2])
+        self.assertNotEqual(seen, [c[0] for c in cats])       # the rows alone would scramble it: that is why the rows exist
+
     # ---- rules
 
     def test_unique_ids_are_collected_rules(self):

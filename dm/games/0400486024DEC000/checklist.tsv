@@ -3,6 +3,31 @@
 # the 1.1.1 RomFS (Banc files of Gerudo Training Ground and Inside Ganon's Castle); notes of the checklist research (flag rules, dungeon chests, spot names).
 # Both sources are MIT licensed: their notices are in checklist_NOTICES.txt.
 # Columns: id, area, category, name, rule (grammar: dm/host/checklist.h). Sorted by area (scene order), category (Zelda Notes menu order), name.
+#category	Heart Pieces
+#category	Heart Containers
+#category	Gold Skulltulas
+#category	Big Poes
+#category	Bottles
+#category	Fairy Thoughts
+#category	Ocarina Songs
+#category	Silver Rupees
+#category	Minigames
+#category	Magic Bean Spots
+#category	Business Scrubs
+#category	Cows
+#category	Weapons
+#category	Armor & Shields
+#category	Tools & Quest Items
+#category	Capacity & Upgrades
+#category	Spells
+#category	Masks
+#category	Shields
+#category	Equipment & Tools
+#category	Dungeon Maps
+#category	Compasses
+#category	Small Keys
+#category	Boss Keys
+#category	Other Treasure
 #scene	DeathMountainCrater	Death Mountain Crater
 #scene	DeathMountainTrail	Death Mountain Trail
 #scene	DesertColossus	Desert Colossus
