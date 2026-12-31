@@ -797,6 +797,13 @@ checklist: $(B)/t_checklist
 $(B)/t_checklist: t_checklist.c ../checklist.h | $(B)
 	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_checklist.c
 
+.PHONY: ootreader
+run: ootreader
+ootreader: $(B)/t_oot_reader
+	$(B)/t_oot_reader
+$(B)/t_oot_reader: t_oot_reader.c ../oot_reader.h ../checklist.h | $(B)
+	$(CLANG) -O1 -g -Wall -Werror -I.. -o $@ t_oot_reader.c
+
 .PHONY: checklistmac
 run: checklistmac
 checklistmac: $(B)/t_checklist_mac
