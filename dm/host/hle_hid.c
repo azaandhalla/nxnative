@@ -88,7 +88,7 @@ static void src_wait(_Atomic uint64_t *btn, _Atomic uint64_t *latch) {
     while (!atomic_compare_exchange_weak(btn, &old, (old & ~BTN_BITS) | (old & BTN_BITS) << BTN_WAIT)) {}
     atomic_store(latch, 0);
 }
-// A front end's gate on player 1's keyboard (src 0) and controller (src 1) state before it is published (the Mac checklist page takes presses from the game, checklist_front.m)
+// A front end's gate on player 1's keyboard (src 0), controller (src 1) and scripted keys (src 2: DM_KEYS, DM_CTL) state before it is published (the Mac checklist page takes presses from the game, checklist_front.m)
 static _Atomic(dm_input_filter_fn) g_input_filter;
 void dm_input_set_filter(dm_input_filter_fn f) { atomic_store(&g_input_filter, f); }
 static uint64_t filtered(int src, uint64_t buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry) {
@@ -134,6 +134,7 @@ void dm_input_peek(uint64_t *buttons, int32_t axes[4]) {
 void dm_pad_set(uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) { dm_pad_set_player(0, buttons, lx, ly, rx, ry); }
 static void script_set_player(int p, uint64_t buttons, int32_t lx, int32_t ly, int32_t rx, int32_t ry) {
     if (p < 0 || p >= DM_PLAYERS) return;
+    if (!p) buttons = filtered(2, buttons, &lx, &ly, &rx, &ry);
     atomic_fetch_or(&g_peek_latch, src_set(&g_sc_btn[p], &g_sc_latch[p], buttons)); atomic_store(&g_sc_axes[p], pack(lx, ly, rx, ry));
     if (!p) shake_note();
 }

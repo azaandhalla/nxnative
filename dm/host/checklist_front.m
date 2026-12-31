@@ -2,7 +2,7 @@
 //   checklist.h (table, rules, page model, tab decisions), checklist_input.h (what the game still gets of a press), checklist_mac.h (the views), oot_reader.h (the game's memory).
 // What it does, all on the Mac and only for a profile with DM_CHECKLIST_DIR/checklist.tsv on the 1.1.1 build (otherwise it stays off, one log line; DM_CHECKLIST=0 turns it off):
 //   - loads the table, the category icons and the UI font from DM_CHECKLIST_DIR (made at pack time, dm/tools/oot_checklist_assets.py);
-//   - once per frame asks oot_pause (oot_reader.h: is the pause menu open, which tab) and gates player 1's keyboard and controller (dm_input_set_filter) through ck_gate,
+//   - once per frame asks oot_pause (oot_reader.h: is the pause menu open, which tab) and gates player 1's keyboard, controller and scripted keys (dm_input_set_filter) through ck_gate,
 //     so that R on Items opens the page and the presses the page takes never reach the game;
 //   - while the menu is open draws the five-label tab bar over the game's, and while Checklist is selected the page; the page reads the game's memory when it opens and about 4 times a
 //     second while it shows (never during play);
@@ -51,7 +51,7 @@ static struct {
 } C = { .bar_sel = 99 };
 
 static os_unfair_lock g_lock = OS_UNFAIR_LOCK_INIT;   // guards g_tab and g_src (the filter runs on the input threads)
-static ck_tab g_tab; static ck_src g_src[2];
+static ck_tab g_tab; static ck_src g_src[3];   // sources: 0 keyboard, 1 controller, 2 scripted keys (DM_KEYS, DM_CTL)
 static int g_forced;                                   // under g_lock: the page shown by ⌘⇧L / DM_CTL `checklist`
 static _Atomic int g_menu, g_gt, g_shown;              // the last tick's menu_open, game tab, and whether the page is up
 static _Atomic unsigned g_held;                        // the page's direction buttons held (CK_PAD_UP..RIGHT)
@@ -71,7 +71,7 @@ static const struct { uint64_t dm; unsigned ck; } k_map[] = {
 #define NMAP (sizeof k_map / sizeof k_map[0])
 
 static uint64_t front_filter(int src, uint64_t b, int32_t axes[4]) {
-    if (C.state != 1 || src < 0 || src > 1) return b;
+    if (C.state != 1 || src < 0 || src > 2) return b;
     unsigned raw = 0; uint64_t mapped = 0;
     for (size_t i = 0; i < NMAP; i++) { mapped |= k_map[i].dm; if (b & k_map[i].dm) raw |= k_map[i].ck; }
     unsigned buttons_only = raw;

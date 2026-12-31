@@ -108,7 +108,7 @@ void dm_input_sampled_right(int32_t *rx,int32_t *ry);
 // Controller state injection point: called after GetNpadState has filled in the original state and before the pseudo-key override. The Mac host touch point script (touch_mac.c, Mac only, kept out of the iOS app by the _mac convention) registers at startup; iOS does not carry that file and it stays empty
 extern void (*dm_pad_hook)(uint64_t now, uint64_t *buttons, int32_t *lx, int32_t *ly, int32_t *rx, int32_t *ry);
 
-// A front end's gate on player 1's published state (hle_hid.c): src 0 is the keyboard / touch path (dm_input_set), 1 the controller (dm_pad_set_player 0). It gets the buttons and the four
+// A front end's gate on player 1's published state (hle_hid.c): src 0 is the keyboard / touch path (dm_input_set), 1 the controller (dm_pad_set_player 0), 2 the scripted keys (DM_KEYS, DM_CTL). It gets the buttons and the four
 // stick axes (lx ly rx ry, it may change them) and returns the buttons to publish; it runs on the thread that publishes. NULL removes it.
 typedef uint64_t (*dm_input_filter_fn)(int src, uint64_t buttons, int32_t axes[4]);
 void dm_input_set_filter(dm_input_filter_fn f);
