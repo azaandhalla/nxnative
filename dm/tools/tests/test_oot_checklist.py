@@ -27,6 +27,18 @@ def rows(text):
     return [l.split('\t') for l in text.splitlines() if l and not l.startswith('#')]
 
 
+class Murmur3Test(unittest.TestCase):
+    def test_mm3_matches_the_host_vectors(self):
+        # the same vectors as ck_murmur3 in dm/host/tests/t_checklist.c: the table's hashes and the host's must agree
+        for text, want in (('', 0), ('test', 0xba6bd213), ('Hello, world!', 0xc0363e43),
+                           ('The quick brown fox jumps over the lazy dog', 0x2e4ff723)):
+            self.assertEqual(oc.mm3(text), want, text)
+
+    def test_a_name_and_its_hash_give_the_same_atom_hash(self):
+        self.assertEqual(oc.flag_hash('test', 'x'), oc.flag_hash('0xba6bd213', 'x'))
+        with self.assertRaises(oc.ToolError): oc.flag_hash('0xBA6', 'x')
+
+
 class BymlTest(unittest.TestCase):
     def test_big_and_little_endian_documents_read_back(self):
         doc = {'Actors': [{'Gyaml': 'A', 'Hash': fx.U64(2 ** 64 - 1), 'N': -5, 'F': 1.5, 'B': True, 'Z': None}], 'Version': 7}
@@ -343,7 +355,7 @@ class BuilderTest(unittest.TestCase):
     def test_the_report_counts_each_rule_source_per_map_category(self):
         code, out, err = self.go()
         self.assertEqual(code, 0, err)
-        self.assertIn('rule sources Heart Pieces: anchor flag 1, anchor link 2', out)
+        self.assertIn('rule sources Heart Pieces: anchor flag 1, anchor link 1, anchor chest 1', out)
         self.assertIn('rule sources Big Poes: actor parameter 1', out)
         self.assertIn('rule sources Magic Bean Spots: actor parameter 1', out)
         self.assertIn('rule sources Fairy Thoughts: actor name 1', out)
@@ -522,7 +534,7 @@ class BuilderTest(unittest.TestCase):
         self.assertIn('total 24', out)
         self.assertIn('Gold Skulltulas 1', out)
         self.assertIn('Silver Rupees 5', out)           # 2 from zelda-notes, 3 from the two dungeons
-        self.assertIn('rule sources: chest struct 9, anchor flag 1, anchor link 2, actor parameter 2, actor name 1, collected table 6, named flag 3', out)
+        self.assertIn('rule sources: chest struct 9, anchor flag 1, anchor link 1, anchor chest 1, actor parameter 2, actor name 1, collected table 6, named flag 3', out)
         self.assertIn('flag rules 3', out)              # entries ticked from game-data flags (the research file's rules)
         self.assertIn('extra chests 4', out)
         self.assertIn('extra silver rupees 3', out)

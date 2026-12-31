@@ -63,7 +63,10 @@ ANCHOR = 'HeartPieceAnchor'
 ANCHOR_PATH = 'HeartPieceAnchor_GameDataPath'       # the anchor's Dynamic parameter naming the flag of its heart piece (the path's last component)
 POE_FLAG = 'PoeBig_IsCleared'
 BEAN_FLAG = 'DiveInsectGameData'
-RULE_SOURCES = ('chest struct', 'anchor flag', 'anchor link', 'actor parameter', 'actor name', 'collected table', 'named flag')
+SRC_CHEST, SRC_ANCHOR_FLAG, SRC_ANCHOR_PIECE, SRC_ANCHOR_CHEST = 'chest struct', 'anchor flag', 'anchor link', 'anchor chest'
+SRC_PARAM, SRC_NAME, SRC_TABLE, SRC_NAMED, SRC_NONE = 'actor parameter', 'actor name', 'collected table', 'named flag', 'none'
+# the rows of each source are separate (a heart piece that records its flag in a chest is `anchor chest`, not `chest struct`)
+RULE_SOURCES = (SRC_CHEST, SRC_ANCHOR_FLAG, SRC_ANCHOR_PIECE, SRC_ANCHOR_CHEST, SRC_PARAM, SRC_NAME, SRC_TABLE, SRC_NAMED)
 # what the checklist lists but cannot tick, by category: the reason is the table's `none` text and the report's; and what it leaves out, with why
 UNTRACKED = {'Business Scrubs': 'the game keeps a record per scrub but which one means bought is not known',
              'Minigames': 'the game records only that the facility is open, not the prize won'}
@@ -302,13 +305,14 @@ class Entry:
     spot: str = ''
     order: tuple = ()
     sort_name: str = ''
-    src: str = ''                   # where the rule came from: chest struct, collected table, named flag, none
+    src: str = ''                   # where the rule came from: one of RULE_SOURCES, or SRC_NONE
 
 
 # ---- rules ------------------------------------------------------------------------------------------
 
 _ATOM = re.compile(r'(collected \d{1,20}|flag [A-Za-z0-9_.]+|atleast [A-Za-z0-9_.]+ \d+)')
 _HASH = re.compile(r'0x[0-9a-f]{1,8}')
+_COLLECTED = re.compile(r'collected (\d+)')
 
 
 def mm3(text: str) -> int:
@@ -330,6 +334,13 @@ def mm3(text: str) -> int:
     return h
 
 
+def flag_hash(word: str, what: str) -> int:
+    """The 32-bit hash a `flag` or `atleast` atom names: `0x<hash>` is the hash itself, anything else is a name to hash."""
+    if not word.startswith('0x'): return mm3(word)
+    if not _HASH.fullmatch(word): raise ToolError(f'{what}: {word!r} is not 1 to 8 lower-case hex digits')
+    return int(word, 16)
+
+
 def check_rule(rule: str, what: str) -> str:
     alts = rule[4:].split(' | ') if rule.startswith('any ') else [rule]
     if rule.startswith('any ') and len(alts) < 2 or len(alts) > 8 or not all(_ATOM.fullmatch(a) for a in alts):
@@ -337,7 +348,7 @@ def check_rule(rule: str, what: str) -> str:
     for a in alts:
         if a.startswith('collected ') and int(a[10:]) >= 2 ** 64: raise ToolError(f'{what}: id does not fit in 64 bits in {rule!r}')
         w = a.split(' ')
-        if w[0] != 'collected' and w[1].startswith('0x') and not _HASH.fullmatch(w[1]): raise ToolError(f'{what}: {w[1]!r} is not 1 to 8 lower-case hex digits in {rule!r}')
+        if w[0] != 'collected': flag_hash(w[1], f'{what}: in {rule!r}')
     return rule
 
 
@@ -372,7 +383,7 @@ class GameData:
                 if p not in self.placements and mm3(str(p)) not in self.chests:
                     raise ToolError(f'{what}: placement {p} is not in GameDataList\'s Bool64bitKey (the collected-placement table), so the game never records it as collected')
                 continue
-            h = int(w[1], 16) if w[1].startswith('0x') else mm3(w[1])
+            h = flag_hash(w[1], what)
             kind, have = ('flag', self.bools) if w[0] == 'flag' else ('atleast', self.ints)
             if h not in have:
                 other = 'an Int' if h in self.ints else 'a Bool' if h in self.bools else None
@@ -431,25 +442,25 @@ class MapIndex:
         if cat == 'Heart Pieces':
             if g != ANCHOR: raise ToolError(f'{what} is a {g}, not a {ANCHOR}')
             if ANCHOR_PATH in dyn:
-                return gd.check(check_rule(f'flag {str(dyn[ANCHOR_PATH]).rsplit("/", 1)[-1]}', what), what), 'anchor flag'
+                return gd.check(check_rule(f'flag {str(dyn[ANCHOR_PATH]).rsplit("/", 1)[-1]}', what), what), SRC_ANCHOR_FLAG
             dst = [d for l in a['links'] for d in self.by_hash.get(l, [])]
             # a link to the heart piece (any non-chest `...Heart_Piece` actor) gives its placement; failing that, a link to a chest gives the chest's flag; other links (areas, anchors) say nothing
             piece = [d for d in dst if not d['gyaml'].startswith('Obj_TBox') and 'Heart_Piece' in d['gyaml']]
-            if piece: return f'collected {piece[0]["hash"]}', 'anchor link'
+            if piece: return f'collected {piece[0]["hash"]}', SRC_ANCHOR_PIECE
             chest = [d for d in dst if d['gyaml'].startswith('Obj_TBox')]
             if chest:
                 rule = gd.chest_flag(chest[0]['hash'], what)
                 if not rule: raise ToolError(f'{what}: its chest {chest[0]["hash"]} has no member in the treasure-box struct 0x{CHEST_STRUCT:08x}')
-                return rule, 'anchor link'
+                return rule, SRC_ANCHOR_CHEST
             raise ToolError(f'{what} has no {ANCHOR_PATH} and no link to a heart piece or a chest')
         if cat == 'Big Poes':
             if g != 'Enemy_Poe_Big': raise ToolError(f'{what} is a {g}, not an Enemy_Poe_Big')
-            return self.param(dyn, POE_FLAG, what), 'actor parameter'
+            return self.param(dyn, POE_FLAG, what), SRC_PARAM
         if cat == 'Magic Bean Spots':
-            return self.param(dyn, BEAN_FLAG, what), 'actor parameter'
+            return self.param(dyn, BEAN_FLAG, what), SRC_PARAM
         m = re.fullmatch(r'HrlField_Note_(\d\d)', g)
         if not m: raise ToolError(f'{what} is a {g}, not an HrlField_Note_NN')
-        return self.gd.check(f'flag HaveReadHrlField_Note{m.group(1)}', what), 'actor name'
+        return self.gd.check(f'flag HaveReadHrlField_Note{m.group(1)}', what), SRC_NAME
 
     def param(self, dyn: dict, key: str, what: str) -> str:
         if not isinstance(dyn.get(key), str): raise ToolError(f'{what} has no {key} parameter')
@@ -540,19 +551,20 @@ def build_table(a, build: Build) -> Result:
             if m['id'] in flag or m['id'] in build.exceptions:
                 raise ToolError(f'marker {m["id"]} ({name}) has a unique id and needs no rule, but flag_rules.tsv or the exception list has one')
             rule = chest
-            src = 'chest struct' if rule else 'collected table'
+            src = SRC_CHEST if rule else SRC_TABLE
             if not rule and cat_name[m['cat']] in MAP_CATEGORIES: rule, src = mapx.rule(cat_name[m['cat']], g, f'marker {m["id"]} ({name})')
             rule = rule or f'collected {g}'
         elif m['id'] in flag and m['id'] in build.exceptions:
             raise ToolError(f'marker {m["id"]} ({name}) is both ruled and an exception')
         elif m['id'] in flag:
-            rule, src = flag[m['id']], 'named flag'
-            if re.fullmatch(r'collected \d+', rule) and gd.chest_flag(int(rule[10:]), f'marker {m["id"]} ({name})'):    # a chest whose id is shared: its own flag, not the table
-                rule, src = gd.chest_flag(int(rule[10:]), name), 'chest struct'
-            elif rule.startswith('collected') or ' collected ' in rule: src = 'collected table'
+            rule, src = flag[m['id']], SRC_NAMED
+            shared = _COLLECTED.fullmatch(rule)
+            shared_chest = gd.chest_flag(int(shared.group(1)), f'marker {m["id"]} ({name})') if shared else None
+            if shared_chest: rule, src = shared_chest, SRC_CHEST         # a chest whose id is shared: its own flag, not the table
+            elif rule.startswith('collected') or ' collected ' in rule: src = SRC_TABLE
         elif m['id'] in build.exceptions:
             rule = 'none ' + text_ok(build.exceptions[m['id']], f'exception {m["id"]}')
-            src = 'none'
+            src = SRC_NONE
         else:
             why = 'its id is not in GameDataList\'s Bool64bitKey (the game never records it as collected)' if trackable else 'shared or no id'
             problems.append(f'zn:{m["id"]} {name} ({area_of(m)}, {cat_name[m["cat"]]}): no rule ({why}) and not on the exception list')
@@ -581,7 +593,7 @@ def build_table(a, build: Build) -> Result:
         spot = r['hc_name'] if r['hc_name'] and r['hc_confidence'] in HC_CHEST_CONFIDENCE else ''
         rule = gd.chest_flag(cid, f'extra_chests.tsv row {n}: chest {cid}')
         if not rule: raise ToolError(f'extra_chests.tsv row {n}: chest {cid} ({r["name"]}) has no member in GameDataList\'s treasure-box struct 0x{CHEST_STRUCT:08x}')
-        entries.append(Entry(f'xc:{cid}', text_ok(r['area'], f'chest {cid} area'), r['category'], text_ok(r['name'], f'chest {cid}'), rule, 'chest', src='chest struct',
+        entries.append(Entry(f'xc:{cid}', text_ok(r['area'], f'chest {cid} area'), r['category'], text_ok(r['name'], f'chest {cid}'), rule, 'chest', src=SRC_CHEST,
                              spot=text_ok(spot, f'chest {cid} spot') if spot else '', order=(1, n)))
 
     # extra silver rupees: Hero's Chronicle's rows of the two dungeons, ranks resolved to actor hashes
@@ -612,7 +624,7 @@ def build_table(a, build: Build) -> Result:
         rule = gd.check(check_rule(('any ' + rule) if len(hashes) > 1 else rule, f[0]), f[0])
         num = int(m.group(2))
         n += 1
-        entries.append(Entry(f'xs:{m.group(1)}.{num}', EXTRA_SCENES[scene], 'Silver Rupees', f'Silver Rupee (No. {num})', rule, 'silver', src='collected table', order=(2, n)))
+        entries.append(Entry(f'xs:{m.group(1)}.{num}', EXTRA_SCENES[scene], 'Silver Rupees', f'Silver Rupee (No. {num})', rule, 'silver', src=SRC_TABLE, order=(2, n)))
 
     # duplicate names within an area: Hero's Chronicle's / the notes' spot name, else "(k of n)"
     spots = {r['zn_id']: r for r in read_tsv(notes / 'spot_names.tsv', ('zn_id', 'spot_name', 'confidence'))}
@@ -670,8 +682,8 @@ def build_table(a, build: Build) -> Result:
     for c in MAP_CATEGORIES:
         per = {k: sum(1 for e in entries if e.cat == c and e.src == k) for k in RULE_SOURCES}
         if any(per.values()): rep.append(f'rule sources {c}: ' + ', '.join(f'{k} {v}' for k, v in per.items() if v))
-    rep.append(f'flag rules {src["named flag"]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
-    fallback = [e for e in entries if e.src == 'named flag' and all(x.startswith('flag IsGet.') for x in (e.rule[4:].split(' | ') if e.rule.startswith('any ') else [e.rule]))]
+    rep.append(f'flag rules {src[SRC_NAMED]} (entries ticked from game-data flags, hand-picked in flag_rules.tsv)')
+    fallback = [e for e in entries if e.src == SRC_NAMED and all(x.startswith('flag IsGet.') for x in (e.rule[4:].split(' | ') if e.rule.startswith('any ') else [e.rule]))]
     rep.append(f'fallback {len(fallback)} (have-the-item IsGet flag, no record of the source)')
     rep += [f'fallback {e.id} {e.name} ({e.area}, {e.cat}): {e.rule}' for e in fallback]
     rep.append(f'extra chests {sum(1 for e in entries if e.kind == "chest")}')
