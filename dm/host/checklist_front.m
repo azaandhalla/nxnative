@@ -1,15 +1,15 @@
-// The Mac front end of the collectibles checklist (Ocarina of Time 1.1.1; .scratch/oot-checklist/spec.md, ticket 08). It ties the pure parts together:
-//   checklist.h (table, rules, page model, tab decisions), checklist_input.h (what the game still gets of a press), checklist_mac.h (the views), oot_reader.h (the game's memory).
+// The Mac front end of the collectibles checklist (Ocarina of Time 1.1.1; .scratch/oot-checklist/spec.md). It ties the pure parts together:
+//   checklist.h (table, rules, page model, toggle), checklist_input.h (what the game still gets of a press), checklist_mac.h (the view), oot_reader.h (the game's memory),
+//   ds5_buttons_mac.h (a DualSense's mute button).
 // What it does, all on the Mac and only for a profile with DM_CHECKLIST_DIR/checklist.tsv on the 1.1.1 build (otherwise it stays off, one log line; DM_CHECKLIST=0 turns it off):
 //   - loads the table, the category icons and the UI font from DM_CHECKLIST_DIR (made at pack time, dm/tools/oot_checklist_assets.py);
-//   - once per frame asks oot_pause (oot_reader.h: is the pause menu open, which tab) and gates player 1's keyboard, controller and scripted keys (dm_input_set_filter) through ck_gate,
-//     so that R on Items opens the page and the presses the page takes never reach the game;
-//   - while the menu is open draws the five-label tab bar over the game's, and while Checklist is selected the page; the page reads the game's memory when it opens and about 4 times a
-//     second while it shows (never during play);
-//   - Hide collected is kept in the user defaults (per game: checklist.hide.<title ID>);
-//   - the Window menu's Checklist item (⌘⇧L) and the DM_CTL line `checklist` show the page without the pause menu's signal (a diagnostic, a way to see it without the pause menu);
-//   - the DM_CTL line `windowshot <path>` saves the game's picture with the overlays on top as a PNG.
-// While oot_pause cannot read the game (it answers 0), no press is ever taken from the game: ZR is the game's in normal play.
+//   - shows the page as an overlay over the game, in play or in a menu, toggled by a DualSense's mute button, the Window menu's Checklist item (Cmd-Shift-L) or the DM_CTL
+//     line `checklist`; B (Circle with "Buttons by letter") closes it too, except in a region's entries, where it goes back to the region list;
+//   - gates player 1's keyboard, controller and scripted keys (dm_input_set_filter) through ck_gate: while the page shows no press and no stick reaches the game;
+//   - reads the game's memory when the page opens and about 4 times a second while it shows (the states and the area the player is in), never while it is hidden;
+//   - keeps the chosen category and the highlighted region from one opening to the next, and Hide collected in the user defaults (per game: checklist.hide.<title ID>);
+//   - the DM_CTL line `windowshot <path>` saves the game's picture with the overlay on top as a PNG.
+// The game keeps running under the overlay.
 #import <Cocoa/Cocoa.h>
 #import <CoreText/CoreText.h>
 #include <os/lock.h>
@@ -23,6 +23,7 @@
 #include "checklist_mac.h"
 #include "checklist_input.h"
 #include "oot_reader.h"
+#include "ds5_buttons_mac.h"
 
 void dm_gfx_shot_at(long k, const char *path);
 
@@ -39,7 +40,7 @@ void dm_gfx_shot_at(long k, const char *path);
 static struct {
     int state;                 // 0 not tried, 1 on, -1 off for good
     NSWindow *win;
-    CkRoot *root; NSView *bar; int bar_sel;   // bar_sel: the tab highlighted (-1 none, 99 no bar)
+    CkRoot *root;
     CkPageView *view;
     NSTimer *timer;
     NSFont *font; NSArray *icons;
@@ -48,14 +49,17 @@ static struct {
     int hide;
     ck_repeat rep;
     double polled;
-} C = { .bar_sel = 99 };
+    int cat, region;           // the page's category and highlighted region, kept between openings
+} C = { .cat = -1, .region = -1 };
 
 static os_unfair_lock g_lock = OS_UNFAIR_LOCK_INIT;   // guards g_tab and g_src (the filter runs on the input threads)
 static ck_tab g_tab; static ck_src g_src[3];   // sources: 0 keyboard, 1 controller, 2 scripted keys (DM_KEYS, DM_CTL)
-static int g_forced;                                   // under g_lock: the page shown by ⌘⇧L / DM_CTL `checklist`
-static _Atomic int g_menu, g_gt, g_shown;              // the last tick's menu_open, game tab, and whether the page is up
+static _Atomic int g_shown;                            // whether the page view is up (the last tick's)
 static _Atomic unsigned g_held;                        // the page's direction buttons held (CK_PAD_UP..RIGHT)
-static _Atomic int g_accept;                           // A presses the page took since the last tick
+static _Atomic int g_accept, g_back;                   // A and B presses the page took since the last tick
+
+static void ck_front_set(int on, const char *why);
+void ck_front_toggle(void);
 
 static int vm_rd(void *ctx, uint64_t a, void *out, size_t n) {
     (void)ctx; vm_size_t got = 0;
@@ -83,11 +87,12 @@ static uint64_t front_filter(int src, uint64_t b, int32_t axes[4]) {
     }
     ck_tab_out o;
     os_unfair_lock_lock(&g_lock);
-    unsigned game = ck_gate(&g_tab, &g_src[src], atomic_load(&g_menu), (ck_gametab)atomic_load(&g_gt), raw, &o);
+    unsigned game = ck_gate(&g_tab, &g_src[src], raw, &o);
     os_unfair_lock_unlock(&g_lock);
     if (o.show) {
         atomic_store(&g_held, raw & (CK_PAD_UP | CK_PAD_DOWN | CK_PAD_LEFT | CK_PAD_RIGHT));
         if (o.page & CK_PAD_A) atomic_fetch_add(&g_accept, 1);
+        if (o.page & CK_PAD_B) atomic_fetch_add(&g_back, 1);
         axes[0] = axes[1] = axes[2] = axes[3] = 0;
     } else if (shown) atomic_store(&g_held, 0);
     game &= buttons_only;
@@ -144,29 +149,16 @@ static int ck_try_start(void) {
     return 1;
 }
 
-// ---- views
-static NSView *make_bar(NSSize s, int sel, NSFont *font) {
-    NSRect r = NSMakeRect(0, 0, s.width, 64 * s.height / 720);
-    NSView *back = [[NSView alloc] initWithFrame:r];   // the bar's own band is a little translucent: an opaque one under it keeps the game's four labels from showing through
-    back.wantsLayer = YES; back.layer.backgroundColor = [NSColor colorWithSRGBRed:0x19 / 255. green:0x16 / 255. blue:0x11 / 255. alpha:1].CGColor;
-    [back addSubview:ck_tabbar_view(r, sel, font)];
-    return back;
-}
-static void bar_set(int sel) {   // 99 removes it
-    if (sel == C.bar_sel) return;
-    C.bar_sel = sel;
-    [C.bar removeFromSuperview]; C.bar = nil;
-    if (sel == 99) return;
-    C.bar = make_bar(C.root.bounds.size, sel, C.font);
-    C.bar.autoresizingMask = NSViewWidthSizable;
-    [C.root addSubview:C.bar positioned:NSWindowBelow relativeTo:C.view];
-}
+// ---- the view
 static void page_open(void) {
     ck_eval(&C.t, &C.rdr, C.st);
     int area = ck_area_from_scenes(&C.t, &C.rdr);
     ck_page_free(&C.p);
-    ck_page_init(&C.p, &C.t, C.st, area, 8);
-    C.p.hide = C.hide; ck_page_refresh(&C.p);
+    ck_page_init(&C.p, &C.t, C.st, area, C.region, 8);
+    C.p.hide = C.hide;
+    if (C.cat >= 0 && C.cat < C.t.ncats) { C.p.cat = C.cat; C.p.side = C.cat + 1; }
+    ck_page_refresh(&C.p);
+    C.p.focus = ck_page_first_focus(&C.p);
     C.view = [[CkPageView alloc] initWithFrame:C.root.bounds table:&C.t state:C.st page:&C.p icons:C.icons font:C.font];
     C.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     C.view.onHideChanged = ^(BOOL h) { C.hide = h; [NSUserDefaults.standardUserDefaults setBool:h forKey:hide_key()]; };
@@ -189,39 +181,36 @@ static void page_open(void) {
     else LOG("checklist: page shown (area %s): %d / %d ticked (%d unknown); the game's table is unreadable", area >= 0 ? C.t.areas[area] : "none known", all.done, all.total, unk);
 }
 static void page_close(void) {
+    C.cat = C.p.cat; C.region = C.p.region;
     [C.view removeFromSuperview]; C.view = nil;
     atomic_store(&g_held, 0);
     LOG("checklist: page hidden");
 }
-static int bar_for_tab(int menu, int gt) {
-    if (!menu) return 99;
-    switch (gt) { case CK_TAB_COLLECTION: return 0; case CK_TAB_EQUIPMENT: return 1; case CK_TAB_ITEMS: return 2; case CK_TAB_SYSTEM: return 4; default: return -1; }
-}
-
 // ---- once a frame, on the main thread
 static void tick(void) {
     if (!ck_try_start()) { if (C.state == -1) { [C.timer invalidate]; C.timer = nil; dm_input_set_filter(NULL); } return; }
-    int open = 0; ck_gametab tab = CK_TAB_UNKNOWN;
-    int known = oot_pause(&C.rd, &open, &tab);   // oot_reader.h: 0 when the pause menu cannot be read: no press is taken then
     os_unfair_lock_lock(&g_lock);
-    int menu = g_forced || (known && open);
-    int gt = (!g_forced && known && open && tab >= CK_TAB_COLLECTION && tab <= CK_TAB_SYSTEM) ? (int)tab : CK_TAB_UNKNOWN;
-    atomic_store(&g_menu, menu); atomic_store(&g_gt, gt);
-    ck_tab_out o = ck_tab_step(&g_tab, menu, (ck_gametab)gt, 0);
+    int shown = g_tab.shown;
     os_unfair_lock_unlock(&g_lock);
-    int shown = o.show;
     if (shown != atomic_load(&g_shown)) {
-        atomic_store(&g_shown, shown);
         if (shown) page_open(); else page_close();
+        atomic_store(&g_shown, shown);
+        atomic_store(&g_accept, 0); atomic_store(&g_back, 0);
     }
-    bar_set(shown ? 3 : bar_for_tab(menu, gt));
     if (!shown) return;
     double now = CACurrentMediaTime();
     unsigned held = atomic_load(&g_held);
     int dir = held & CK_PAD_UP ? CK_UP : held & CK_PAD_DOWN ? CK_DOWN : held & CK_PAD_LEFT ? CK_LEFT : held & CK_PAD_RIGHT ? CK_RIGHT : -1;
     for (int n = ck_repeat_step(&C.rep, now, dir); n > 0; n--) [C.view key:dir];
     for (int a = atomic_exchange(&g_accept, 0); a > 0; a--) [C.view key:CK_ACCEPT];
-    if (now - C.polled >= 0.25) { C.polled = now; ck_eval(&C.t, &C.rdr, C.st); [C.view reload]; }
+    for (int b = atomic_exchange(&g_back, 0); b > 0; b--)
+        if (![C.view key:CK_BACK]) { ck_front_set(0, "B"); return; }
+    if (now - C.polled >= 0.25) {
+        C.polled = now; ck_eval(&C.t, &C.rdr, C.st);
+        int area = ck_area_from_scenes(&C.t, &C.rdr);
+        if (area >= 0) ck_page_set_here(&C.p, area);
+        [C.view reload];
+    }
 }
 
 void ck_front_start(NSWindow *win) {
@@ -231,23 +220,29 @@ void ck_front_start(NSWindow *win) {
     C.win = win;
     C.root = [[CkRoot alloc] initWithFrame:win.contentView.bounds];
     C.root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    C.root.onLayout = ^(NSSize s) { if (C.bar && C.bar_sel != 99) { int sel = C.bar_sel; C.bar_sel = 99 - 1; bar_set(sel); } (void)s; };
     [win.contentView addSubview:C.root];
     dm_input_set_filter(front_filter);
+    ds5_buttons_start(ck_front_toggle);
     C.timer = [NSTimer timerWithTimeInterval:1.0 / 60 repeats:YES block:^(NSTimer *t) { (void)t; tick(); }];
     [NSRunLoop.mainRunLoop addTimer:C.timer forMode:NSRunLoopCommonModes];
 }
 
 int ck_front_active(void) { return C.timer != nil && C.state != -1; }
 
+// Shows or hides the overlay (main thread)
+static void ck_front_set(int on, const char *why) {
+    os_unfair_lock_lock(&g_lock);
+    ck_tab_set(&g_tab, on);
+    os_unfair_lock_unlock(&g_lock);
+    LOG("checklist: overlay %s (%s)", on ? "shown" : "hidden", why);
+}
 void ck_front_toggle(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         if (!ck_front_active() || C.state == 0) { LOG("checklist: not available (no table, other build, or DM_CHECKLIST=0)"); return; }
         os_unfair_lock_lock(&g_lock);
-        g_forced = !g_forced;
-        g_tab.shown = g_tab.via_zr = g_forced;
+        int on = !g_tab.shown;
         os_unfair_lock_unlock(&g_lock);
-        LOG("checklist: page %s by hand (Window menu, ⌘⇧L or DM_CTL checklist)", g_forced ? "forced on" : "off");
+        ck_front_set(on, "mute button, Window menu or DM_CTL checklist");
     });
 }
 

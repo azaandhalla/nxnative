@@ -331,7 +331,7 @@ void hid_keys_init(void) {
 //   (crash_dump_now, as the iOS app's DM_LOG_PORT dump; scripts/regress.py asks for it before stopping a hung game), "program <n>" makes oe::ExecuteProgram(n) with no parameters (a multi-program application's way between its programs, headless), "webshot <path>" saves the offline page shown as a PNG, "windowshot <path>" saves the game window with the front end's overlays (the Checklist page and its tab bar, the quit prompt) as a PNG (Mac; `shot` saves the game's picture alone), "checklist" shows or hides the Checklist page (Mac, Ocarina of Time; for testing it without the pause menu's tab signal), "#…" is ignored.
 //   Look at a screen, decide, press, look again: menus whose timing moves from run to run (loading) need no blind timed script
 __attribute__((weak)) void mtl_hdr_set_requested(int mode) { (void)mode; }   // nvn_mtl.m; host tests without graphics stay no-ops
-__attribute__((weak)) void ck_front_toggle(void) { LOG("DM_CTL: checklist: no Checklist page in this front end"); }   // checklist_front.m (Mac)
+__attribute__((weak)) void ck_front_toggle(void) { LOG("DM_CTL: checklist: no Checklist overlay in this front end"); }   // checklist_front.m (Mac)
 __attribute__((weak)) void ck_front_window_shot(const char *path) { (void)path; LOG("DM_CTL: windowshot: this front end has no game window to save"); }
 static void *ctl_main(void *arg) {
     const char *path = arg; long off = 0; char line[1100];
@@ -350,7 +350,7 @@ static void *ctl_main(void *arg) {
                 if (!strcmp(line, "dump")) { crash_dump_now("DM_CTL dump"); continue; }
                 if (!strncmp(line, "atrace ", 7)) { void probe_atrace(uint64_t lo, uint64_t n); char *e2; uint64_t a = strtoull(line + 7, &e2, 16); probe_atrace(a, strtoull(e2, NULL, 0)); continue; }   // probe.c
                 if (!strncmp(line, "program ", 8)) { void dm_oe_execute(int index, const void *param, size_t n); LOG("DM_CTL: oe::ExecuteProgram(%d)", atoi(line + 8)); dm_oe_execute(atoi(line + 8), NULL, 0); continue; }
-                if (!strcmp(line, "checklist")) { void ck_front_toggle(void); ck_front_toggle(); continue; }   // the Checklist page on or off, as the Window menu's ⌘⇧L does (checklist_front.m)
+                if (!strcmp(line, "checklist")) { void ck_front_toggle(void); ck_front_toggle(); continue; }   // the Checklist overlay on or off, as the Window menu's ⌘⇧L and a DualSense's mute button do (checklist_front.m)
                 if (!strncmp(line, "windowshot ", 11)) { void ck_front_window_shot(const char *path); ck_front_window_shot(line + 11); continue; }
                 if (!strncmp(line, "webshot ", 8)) { void front_web_shot(const char *path); front_web_shot(line + 8); continue; }
                 if (!strncmp(line, "shot ", 5)) { dm_gfx_shot_at(1, line + 5); LOG("DM_CTL: screenshot of the next frame → %s", line + 5); continue; }
