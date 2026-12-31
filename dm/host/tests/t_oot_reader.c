@@ -237,6 +237,39 @@ int main(void) {
         CHECK(k.collected(k.ctx, 20) == 1, "and settles once it stops");
         drop(&m);
     }
+    // the pause menu: the screen found by its vptr in the UI manager's array, its hidden flag, and the page in the menu state object
+    {
+        mem m = build(4); oot_reader r = open_ok(&m, NULL);
+        m.reg[3] = (region){ MAIN + 0x4e7c000ull, 0x1000, calloc(1, 0x1000) }; m.nreg = 4;
+        uint64_t uim = HEAP + 0x20000, arr = HEAP + 0x20100, other = HEAP + 0x21000, scr = HEAP + 0x22000, st = HEAP + 0x23000;
+        w64(&m, MAIN + OOT_UIMGR_SLOT, uim); w32(&m, uim + 8, 4); w64(&m, uim + 16, arr);
+        w64(&m, arr, 0); w64(&m, arr + 8, other); w64(&m, arr + 16, scr); w64(&m, arr + 24, 0);   // null entries are skipped
+        w64(&m, other, MAIN + 0x4be8e60); w64(&m, scr, MAIN + OOT_PLUS_VPTR);
+        w64(&m, MAIN + OOT_MENU_SLOT, st);
+        int open; ck_gametab tab;
+        w32(&m, scr + OOT_PLUS_HIDDEN, 1); w32(&m, st + OOT_PLUS_PAGE, 4);
+        CHECK(oot_pause(&r, &open, &tab) && !open && tab == CK_TAB_UNKNOWN, "closed: not open, the stale page is not a tab");
+        w32(&m, scr + OOT_PLUS_HIDDEN, 0);
+        CHECK(oot_pause(&r, &open, &tab) && open && tab == CK_TAB_ITEMS, "open on page 4 is Items");
+        w32(&m, st + OOT_PLUS_PAGE, 3); CHECK(oot_pause(&r, &open, &tab) && open && tab == CK_TAB_EQUIPMENT, "page 3 is Equipment");
+        w32(&m, st + OOT_PLUS_PAGE, 0); CHECK(oot_pause(&r, &open, &tab) && open && tab == CK_TAB_COLLECTION, "page 0 is Collection");
+        w32(&m, st + OOT_PLUS_PAGE, 5); CHECK(oot_pause(&r, &open, &tab) && open && tab == CK_TAB_SYSTEM, "page 5 is System");
+        w32(&m, st + OOT_PLUS_PAGE, 9); CHECK(oot_pause(&r, &open, &tab) && open && tab == CK_TAB_UNKNOWN, "a page the build does not use is an unknown tab, the menu still open");
+        w32(&m, st + OOT_PLUS_PAGE, 4);
+        w32(&m, scr + OOT_PLUS_HIDDEN, 7); CHECK(!oot_pause(&r, &open, &tab) && !open && tab == CK_TAB_UNKNOWN, "a hidden flag that is neither 0 nor 1 is unknown");
+        w32(&m, scr + OOT_PLUS_HIDDEN, 0);
+        // the screen moves (a new array entry): found again by its vptr; the old address is no longer trusted
+        w64(&m, scr, 0); uint64_t scr2 = HEAP + 0x24000; w64(&m, scr2, MAIN + OOT_PLUS_VPTR); w64(&m, arr + 24, scr2); w32(&m, scr2 + OOT_PLUS_HIDDEN, 1);
+        CHECK(oot_pause(&r, &open, &tab) && !open, "a moved screen is found again");
+        // no screen with that vptr, an unreadable array or a nonsense count: unknown
+        w64(&m, scr2, 0); CHECK(!oot_pause(&r, &open, &tab) && !open, "no screen is unknown");
+        w64(&m, scr2, MAIN + OOT_PLUS_VPTR);
+        m.dead_lo = arr; m.dead_hi = arr + 32; r.plus = 0; CHECK(!oot_pause(&r, &open, &tab), "an unreadable array is unknown");
+        m.dead_lo = m.dead_hi = 0;
+        w32(&m, uim + 8, 100000); r.plus = 0; CHECK(!oot_pause(&r, &open, &tab), "a nonsense count is unknown");
+        w32(&m, uim + 8, 4);
+        drop(&m);
+    }
     printf("%d checks, %d failures\n", checks, fails);
     return fails != 0;
 }
