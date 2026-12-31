@@ -146,7 +146,11 @@ static int ck_try_start(void) {
 
 // ---- views
 static NSView *make_bar(NSSize s, int sel, NSFont *font) {
-    return ck_tabbar_view(NSMakeRect(0, 0, s.width, 64 * s.height / 720), sel, font);
+    NSRect r = NSMakeRect(0, 0, s.width, 64 * s.height / 720);
+    NSView *back = [[NSView alloc] initWithFrame:r];   // the bar's own band is a little translucent: an opaque one under it keeps the game's four labels from showing through
+    back.wantsLayer = YES; back.layer.backgroundColor = [NSColor colorWithSRGBRed:0x19 / 255. green:0x16 / 255. blue:0x11 / 255. alpha:1].CGColor;
+    [back addSubview:ck_tabbar_view(r, sel, font)];
+    return back;
 }
 static void bar_set(int sel) {   // 99 removes it
     if (sel == C.bar_sel) return;
