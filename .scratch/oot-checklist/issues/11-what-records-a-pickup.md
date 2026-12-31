@@ -1,6 +1,6 @@
 # 11 — Research + fix: what the game records when a chest (and other non-Skulltula pickups) is collected
 
-Status: needs-info
+Status: resolved
 Type: research + task
 Blocked by: —
 
@@ -22,3 +22,7 @@ No code changes. Notes: `<work>/checklist/notes/11-pickup-records.md`; drivers `
 - The save image in memory (`heap + 0x5A4EA5D8`) exists only after a save: a serialisation buffer, not the live store.
 - Live: ~8 runs never opened a chest (Link moves only after the pause menu has been opened and closed once; the camera clips on a pillar). Other pickup kinds not examined.
 Superseded by tickets 12–14.
+
+## Comments
+
+Superseded by `.scratch/oot-checklist-ticks/spec.md`: chests record an "opened" Bool through a GameDataList struct keyed by MurmurHash3 of the decimal placement id, not the save's u64 array. Work continues in that folder's tickets.

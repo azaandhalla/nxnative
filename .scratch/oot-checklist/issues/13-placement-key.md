@@ -1,6 +1,6 @@
 # 13 — Decode the per-placement key (chests, Gold Skulltulas, heart containers) offline
 
-Status: ready-for-agent
+Status: resolved
 Type: research + task
 Blocked by: —
 
@@ -12,3 +12,7 @@ Longshot answers "is this placement done" with `flags.placement(id)` (used by th
 2. Check the formula offline against the two recorded keys and the Mido's-house chests' map entries (the four candidates in `checklist.tsv`: `zn:64704031`–`64704034`), and against the other 63 keys already in slot_04 where their objects can be identified.
 3. Find the live set in memory (a pointer path from `GameDataMgr` or the save manager; the serialisation buffer is not it) and add a rule kind (e.g. `placement <hi> <lo>` or computed from map + instance) to the table, reader and builder, test-first.
 4. Only then confirm live: one chest opened in Kokiri Forest (open and close the pause menu once first so Link moves; steer by a screenshot after each step).
+
+## Comments
+
+Superseded by `.scratch/oot-checklist-ticks/spec.md`: chests record an "opened" Bool through a GameDataList struct keyed by MurmurHash3 of the decimal placement id, not the save's u64 array. Work continues in that folder's tickets.

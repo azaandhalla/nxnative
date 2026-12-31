@@ -2,7 +2,7 @@
 
 Status: needs-info
 Type: task
-Blocked by: 08, 10 (finished in 14)
+Blocked by: — (now `.scratch/oot-checklist-ticks/issues/05`)
 
 Spec: `.scratch/oot-checklist/spec.md` (Testing Decisions → In game; Further Notes → docs). AGENTS.md rules for notes, reference entries, symptom index, regress check.
 
