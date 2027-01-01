@@ -601,6 +601,13 @@
 - **Fix:** a workaround, not a repair. `dm/tools/unitypy_safe.py` makes `UnityPy.UnityPyBoost` fail to import before UnityPy is loaded, so UnityPy uses its pure-Python parser (slower, same results); tools import UnityPy through it. Remove it once the extension is fixed or the cause is found (try a UnityPy release newer than 1.26.2).
 - **Found on:** [Fire Emblem Engage](../../dm/games/0100A6301214E000/README.md#found-on-this-game).
 
+### A Mac variant launcher cannot enter the run folder
+
+- **Symptom:** the 60 fps `.command` exits with `cd: …_build/run: No such file or directory` before the host starts.
+- **Cause:** `--platform mac` creates `run/save` and `run/temp` in `mac_run`. The `mac-app` path returns before that step. Both variant launchers assumed those folders already existed.
+- **Fix:** `prepare_acnh_60.py` and `prepare_ff7_60.py` create both folders when writing the launcher. Existing saves stay in place. The packaged app keeps its own save in Application Support.
+- **Found on:** [Animal Crossing: New Horizons](../../dm/games/01006F8002326000/README.md#mac) ([#4774](https://github.com/seedds/nxnative/issues/4774)). The [FINAL FANTASY VII](../../dm/games/0100A5B00BDC6000/README.md#optional-native-60-fps-on-mac) launcher used the same command.
+
 ## Diagnostic reports
 
 ### A large log can retain key material after redaction
