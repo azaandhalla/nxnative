@@ -22,6 +22,7 @@ import oot_fixture as fx
 PACK, SCENES = 'Pack/ZsDic.pack.zs', ('GerudoTrainingGround', 'InsideGanonCastle')
 GDL = 'GameData/GameDataList.Product.110.byml.zs'
 CHEST_STRUCT = 0xce0c4dfe                  # the treasure-box struct of GameDataList: MurmurHash3(decimal placement id) -> the chest's "opened" Bool hash
+VISIT_STRUCT = 0x59eb9ab3                  # GameDataList's IsVisitLocation struct: MurmurHash3(location name) -> the Bool hash of IsVisitLocation.<name>
 
 
 def mm3(text: str) -> int:
@@ -232,16 +233,19 @@ CHEST_FLAGS = {1000000000000000003: 0xa0000003, 1000000000000000004: 0xa0000004,
 FLAG_NAMES = ['IsGet.Item_Scale_Gold', 'MiniGame_Fishing_GetGoldScale', 'IsGet.Item_Song_Shadow', 'IsGet.Weapon_Sword_Master', FLAG_PATH, POE_FLAG, BEAN_FLAG, NOTE_FLAG]
 INT_NAMES = ['Rupee_Count']
 # the collected-placement table (GameDataList's Bool64bitKey): Skulltulas, silver rupees; the Master Sword (1010) and the heart piece (1002) are not in it
+# the game locations of GameDataList's IsVisitLocation struct (Lake Hylia and Graveyard have none here: those areas are always listed)
+VISIT_LOCATIONS = ['KokiriForest', 'HyruleField', 'KakarikoVillage', 'Market', 'TimeTemple', 'GanonCastle', 'InsideGanonCastle', 'GerudoFortress', 'GerudoTrainingGround', 'SpiritTemple']
 PLACEMENTS = [1000000000000000001, 1000000000000000012, 1000000000000000013, 3001, 3002, 3003, 3004, 5001, 5002]
 
 
-def gdl_doc(chests=CHEST_FLAGS, bools=FLAG_NAMES, ints=INT_NAMES, placements=PLACEMENTS) -> dict:
-    flags = sorted(set(chests.values()) | {mm3(n) for n in bools})
+def gdl_doc(chests=CHEST_FLAGS, bools=FLAG_NAMES, ints=INT_NAMES, placements=PLACEMENTS, visits=VISIT_LOCATIONS) -> dict:
+    flags = sorted(set(chests.values()) | {mm3(n) for n in bools} | {mm3('IsVisitLocation.' + l) for l in visits})
     return {'Data': {
         'Bool': [{'DefaultValue': False, 'Hash': h, 'ResetTypeValue': 8, 'SaveFileIndex': 0} for h in flags],
         'Bool64bitKey': [{'DefaultValue': False, 'Hash': h, 'ResetTypeValue': 8, 'SaveFileIndex': 0} for h in map(U64, placements)],
         'Int': [{'DefaultValue': 0, 'Hash': mm3(n), 'ResetTypeValue': 8, 'SaveFileIndex': 0} for n in ints],
         'Struct': [{'DefaultValue': [{'Hash': mm3(str(i)), 'Value': v} for i, v in chests.items()], 'Hash': CHEST_STRUCT, 'ResetTypeValue': 0, 'SaveFileIndex': -1},
+                   {'DefaultValue': [{'Hash': mm3(l), 'Value': mm3('IsVisitLocation.' + l)} for l in visits], 'Hash': VISIT_STRUCT, 'ResetTypeValue': 0, 'SaveFileIndex': -1},
                    {'DefaultValue': [{'Hash': 1, 'Value': 2}], 'Hash': 77, 'ResetTypeValue': 0, 'SaveFileIndex': -1}]}}
 
 

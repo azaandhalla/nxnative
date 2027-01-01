@@ -200,6 +200,49 @@ class BuilderTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('0xce0c4dfe', err)
 
+    # ---- visit rows: the game's IsVisitLocation flags say which areas the player has been in
+    def visits(self, build=None):
+        return {l.split('\t')[1]: l.split('\t')[2] for l in self.table(build).splitlines() if l.startswith('#visit\t')}
+
+    def test_visit_rows_take_the_locations_of_the_area_s_scene_names_and_its_extra_dungeons(self):
+        v = self.visits()
+        self.assertEqual(v['Kokiri Forest'], 'flag IsVisitLocation.KokiriForest')
+        self.assertEqual(v["Ganon's Castle"], 'any flag IsVisitLocation.GanonCastle | flag IsVisitLocation.InsideGanonCastle')
+        self.assertEqual(v["Gerudo's Fortress"], 'any flag IsVisitLocation.GerudoFortress | flag IsVisitLocation.GerudoTrainingGround')
+        self.assertNotIn('Lake Hylia', v)             # no game location: always listed
+        self.assertNotIn('Graveyard', v)
+        areas = list(dict.fromkeys(r[1] for r in rows(self.table())))
+        self.assertEqual(list(v), [a for a in areas if a in v])      # in the order of the areas
+
+    def test_the_report_names_the_areas_without_a_visit_flag(self):
+        code, out, err = self.go()
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r'visit rows \d+ \(always listed, no game location: [^)]*Lake Hylia')
+
+    def test_no_visit_struct_fails(self):
+        doc = fx.gdl_doc()
+        doc['Data']['Struct'] = [x for x in doc['Data']['Struct'] if x['Hash'] != fx.VISIT_STRUCT]
+        self.w.write_romfs(gdl=doc)
+        self.w.build = self.rehash()
+        code, out, err = self.go(self.w.build)
+        self.assertEqual(code, 1)
+        self.assertIn('0x59eb9ab3', err)
+        self.assertFalse(self.out.exists())
+
+    def test_an_extra_visit_location_the_game_lacks_fails(self):
+        code, out, err = self.go(dataclasses.replace(self.w.build, visit_extra={'Lake Hylia': ('NoSuchPlace',)}))
+        self.assertEqual(code, 1)
+        self.assertIn('NoSuchPlace', err)
+
+    def test_a_visit_flag_that_is_not_a_bool_fails(self):
+        doc = fx.gdl_doc()
+        doc['Data']['Bool'] = [b for b in doc['Data']['Bool'] if b['Hash'] != fx.mm3('IsVisitLocation.Market')]
+        self.w.write_romfs(gdl=doc)
+        self.w.build = self.rehash()
+        code, out, err = self.go(self.w.build)
+        self.assertEqual(code, 1)
+        self.assertIn('IsVisitLocation.Market', err)
+
     def test_a_chest_whose_flag_is_not_a_bool_fails(self):
         chests = dict(fx.CHEST_FLAGS); chests[2001] = 0xdead0001            # a hash GameDataList has no Bool for
         doc = fx.gdl_doc(chests)

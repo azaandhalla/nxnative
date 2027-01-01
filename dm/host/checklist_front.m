@@ -4,10 +4,11 @@
 // What it does, all on the Mac and only for a profile with DM_CHECKLIST_DIR/checklist.tsv on the 1.1.1 build (otherwise it stays off, one log line; DM_CHECKLIST=0 turns it off):
 //   - loads the table, the category icons and the UI font from DM_CHECKLIST_DIR (made at pack time, dm/tools/oot_checklist_assets.py);
 //   - shows the page as an overlay over the game, in play or in a menu, toggled by a DualSense's mute button, the Window menu's Checklist item (Cmd-Shift-L) or the DM_CTL
-//     line `checklist`; B (Circle with "Buttons by letter") closes it too, except in a region's entries, where it goes back to the region list;
+//     line `checklist`; B (Circle with "Buttons by letter") goes back a column, and closes it from the region column; X toggles Hide collected;
+//   - lists only the regions the player has been in (the table's #visit rules: the game's own IsVisitLocation flags, so per save file) and the one the player is in;
 //   - gates player 1's keyboard, controller and scripted keys (dm_input_set_filter) through ck_gate: while the page shows no press and no stick reaches the game;
-//   - reads the game's memory when the page opens and about 4 times a second while it shows (the states and the area the player is in), never while it is hidden;
-//   - keeps the chosen category and the highlighted region from one opening to the next, and Hide collected in the user defaults (per game: checklist.hide.<title ID>);
+//   - reads the game's memory when the page opens and about 4 times a second while it shows (the states, the visits and the area the player is in), never while it is hidden;
+//   - keeps the highlighted region and category from one opening to the next (the region the player is in comes first), and Hide collected in the user defaults (per game: checklist.hide.<title ID>);
 //   - the DM_CTL line `windowshot <path>` saves the game's picture with the overlay on top as a PNG.
 // The game keeps running under the overlay.
 #import <Cocoa/Cocoa.h>
@@ -44,19 +45,19 @@ static struct {
     CkPageView *view;
     NSTimer *timer;
     NSFont *font; NSArray *icons;
-    ck_table t; signed char *st; ck_page p;
+    ck_table t; signed char *st, *vis; ck_page p;
     oot_reader rd; ck_reader rdr;
     int hide;
     ck_repeat rep;
     double polled;
-    int cat, region;           // the page's category and highlighted region, kept between openings
+    int cat, region;           // the page's highlighted category and region, kept between openings
 } C = { .cat = -1, .region = -1 };
 
 static os_unfair_lock g_lock = OS_UNFAIR_LOCK_INIT;   // guards g_tab and g_src (the filter runs on the input threads)
 static ck_tab g_tab; static ck_src g_src[3];   // sources: 0 keyboard, 1 controller, 2 scripted keys (DM_KEYS, DM_CTL)
 static _Atomic int g_shown;                            // whether the page view is up (the last tick's)
 static _Atomic unsigned g_held;                        // the page's direction buttons held (CK_PAD_UP..RIGHT)
-static _Atomic int g_accept, g_back;                   // A and B presses the page took since the last tick
+static _Atomic int g_accept, g_back, g_hidekey;        // A, B and X presses the page took since the last tick
 
 static void ck_front_set(int on, const char *why);
 void ck_front_toggle(void);
@@ -93,6 +94,7 @@ static uint64_t front_filter(int src, uint64_t b, int32_t axes[4]) {
         atomic_store(&g_held, raw & (CK_PAD_UP | CK_PAD_DOWN | CK_PAD_LEFT | CK_PAD_RIGHT));
         if (o.page & CK_PAD_A) atomic_fetch_add(&g_accept, 1);
         if (o.page & CK_PAD_B) atomic_fetch_add(&g_back, 1);
+        if (o.page & CK_PAD_X) atomic_fetch_add(&g_hidekey, 1);
         axes[0] = axes[1] = axes[2] = axes[3] = 0;
     } else if (shown) atomic_store(&g_held, 0);
     game &= buttons_only;
@@ -141,6 +143,7 @@ static int ck_try_start(void) {
     const char *u = txt.UTF8String;
     if (ck_parse(&C.t, u, strlen(u), err, sizeof err)) { LOG("[RED] checklist: off, the table does not parse: %s", err); return 0; }
     C.st = (signed char *)calloc((size_t)C.t.n + 1, 1);
+    C.vis = (signed char *)calloc((size_t)C.t.nareas + 1, 1);
     C.rdr = oot_reader_of(&C.rd);
     C.font = load_font(dir); C.icons = load_icons(dir, &C.t);
     C.hide = [NSUserDefaults.standardUserDefaults boolForKey:hide_key()];
@@ -152,13 +155,12 @@ static int ck_try_start(void) {
 // ---- the view
 static void page_open(void) {
     ck_eval(&C.t, &C.rdr, C.st);
+    ck_eval_visits(&C.t, &C.rdr, C.vis);
     int area = ck_area_from_scenes(&C.t, &C.rdr);
     ck_page_free(&C.p);
-    ck_page_init(&C.p, &C.t, C.st, area, C.region, 8);
+    ck_page_init(&C.p, &C.t, C.st, C.vis, area, C.region, C.cat < C.t.ncats ? C.cat : -1, 8);
     C.p.hide = C.hide;
-    if (C.cat >= 0 && C.cat < C.t.ncats) { C.p.cat = C.cat; C.p.side = C.cat + 1; }
     ck_page_refresh(&C.p);
-    C.p.focus = ck_page_first_focus(&C.p);
     C.view = [[CkPageView alloc] initWithFrame:C.root.bounds table:&C.t state:C.st page:&C.p icons:C.icons font:C.font];
     C.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     C.view.onHideChanged = ^(BOOL h) { C.hide = h; [NSUserDefaults.standardUserDefaults setBool:h forKey:hide_key()]; };
@@ -176,6 +178,9 @@ static void page_open(void) {
         }
     }
     LOG("checklist: %d of the %d `collected` ids have an entry in the game's table", idp, idn);
+    int nv = 0, nvr = 0, nvu = 0;
+    for (int a = 0; a < C.t.nareas; a++) { nvr += C.vis[a] != CK_NONE; nv += C.vis[a] == CK_DONE; nvu += C.vis[a] == CK_UNKNOWN; }
+    LOG("checklist: %d of the %d regions with a visit rule visited (%d unreadable); %d regions listed", nv, nvr, nvu, ck_page_nrows(&C.p, 0));
     oot_census cs; ck_counts all = ck_count(&C.t, C.st, -1, -1); int unk = 0; for (int i = 0; i < C.t.n; i++) unk += C.st[i] == CK_UNKNOWN;
     if (oot_table_census(&C.rd, &cs)) LOG("checklist: page shown (area %s): %d / %d ticked (%d unknown); the game's table holds %u entries, %u collected (%u non-zero), first collected id %llu; entries with a non-zero byte at +8..+15: %u %u %u %u %u %u %u %u", area >= 0 ? C.t.areas[area] : "none known", all.done, all.total, unk, cs.n, cs.collected, cs.nonzero, (unsigned long long)cs.first_collected, cs.nz[0], cs.nz[1], cs.nz[2], cs.nz[3], cs.nz[4], cs.nz[5], cs.nz[6], cs.nz[7]);
     else LOG("checklist: page shown (area %s): %d / %d ticked (%d unknown); the game's table is unreadable", area >= 0 ? C.t.areas[area] : "none known", all.done, all.total, unk);
@@ -195,7 +200,7 @@ static void tick(void) {
     if (shown != atomic_load(&g_shown)) {
         if (shown) page_open(); else page_close();
         atomic_store(&g_shown, shown);
-        atomic_store(&g_accept, 0); atomic_store(&g_back, 0);
+        atomic_store(&g_accept, 0); atomic_store(&g_back, 0); atomic_store(&g_hidekey, 0);
     }
     if (!shown) return;
     double now = CACurrentMediaTime();
@@ -203,10 +208,11 @@ static void tick(void) {
     int dir = held & CK_PAD_UP ? CK_UP : held & CK_PAD_DOWN ? CK_DOWN : held & CK_PAD_LEFT ? CK_LEFT : held & CK_PAD_RIGHT ? CK_RIGHT : -1;
     for (int n = ck_repeat_step(&C.rep, now, dir); n > 0; n--) [C.view key:dir];
     for (int a = atomic_exchange(&g_accept, 0); a > 0; a--) [C.view key:CK_ACCEPT];
+    for (int x = atomic_exchange(&g_hidekey, 0); x > 0; x--) [C.view key:CK_HIDE];
     for (int b = atomic_exchange(&g_back, 0); b > 0; b--)
         if (![C.view key:CK_BACK]) { ck_front_set(0, "B"); return; }
     if (now - C.polled >= 0.25) {
-        C.polled = now; ck_eval(&C.t, &C.rdr, C.st);
+        C.polled = now; ck_eval(&C.t, &C.rdr, C.st); ck_eval_visits(&C.t, &C.rdr, C.vis);
         int area = ck_area_from_scenes(&C.t, &C.rdr);
         if (area >= 0) ck_page_set_here(&C.p, area);
         [C.view reload];

@@ -90,6 +90,56 @@ class AssetsTest(unittest.TestCase):
         self.assertEqual(self.sources()['Gold Skulltulas'], ['game', 'icons/gold_skulltulas.png', 'OcarinaButtonA_00'])
         self.assertIn('icon Gold Skulltulas: game OcarinaButtonA_00', out)
 
+    def item_icon(self, file_name: str, texture: str) -> oca.Build:
+        """The fixture build with Compasses drawn from the item icon file_name (one texture, named texture) of UI/Tex/Icon."""
+        rel = f'{oca.ICONS}{file_name}.bntx.zs'
+        bn, _ = fx.bntx({texture: (0x2d06, 24, 24, 1)}, seed=7)
+        (self.romfs / rel).parent.mkdir(parents=True, exist_ok=True)
+        (self.romfs / rel).write_bytes(fx.zs(bn))
+        return dataclasses.replace(self.spec, hashes={**self.spec.hashes, rel: hashlib.sha256((self.romfs / rel).read_bytes()).hexdigest()},
+                                   item_icons={'Compasses': file_name})
+
+    def test_a_category_the_common_bntx_lacks_takes_its_item_icon(self):
+        code, out, err = self.go(self.item_icon('Item_Dungeon_Compass', 'Item_Dungeon_Compass'))
+        self.assertEqual((code, err), (0, ''), out)
+        im = Image.open(self.out / 'icons/compasses.png')
+        self.assertEqual((im.mode, im.size[0]), ('RGBA', im.size[1]))
+        self.assertEqual(self.sources()['Compasses'], ['game', 'icons/compasses.png', 'Item_Dungeon_Compass'])
+        self.assertIn('icon Compasses: game Item_Dungeon_Compass', out)
+
+    def test_an_item_icon_file_whose_texture_is_not_its_name_is_an_error_and_nothing_is_written(self):
+        code, out, err = self.go(self.item_icon('Item_Dungeon_Compass', 'Item_Dungeon_Map'))
+        self.assertEqual(code, 1)
+        self.assertIn('Item_Dungeon_Compass', err)
+        self.assertEqual(tree(self.out), {})
+
+    def test_an_item_icon_without_a_recorded_hash_is_an_error(self):
+        spec = dataclasses.replace(self.spec, item_icons={'Compasses': 'Item_Dungeon_Compass'})
+        code, out, err = self.go(spec)
+        self.assertEqual(code, 1)
+        self.assertIn('no SHA-256', err)
+
+    def test_the_flat_style_keeps_a_few_flat_colours_inside_an_outline_of_the_map_icons_darkest_colour(self):
+        import numpy as np
+        ref = np.zeros((20, 20, 4), np.uint8)
+        ref[..., 3] = 255
+        ref[:4, :, :3] = (90, 30, 10)                 # the darkest fifth: the outline colour
+        ref[4:, :, :3] = (230, 140, 50)
+        outline = oca.outline_colour(ref)
+        self.assertEqual(outline, (90, 30, 10))
+        item = np.zeros((96, 96, 4), np.uint8)
+        yy, xx = np.mgrid[:96, :96]
+        disc = (yy - 48) ** 2 + (xx - 48) ** 2 < 30 ** 2
+        item[..., 0], item[..., 1], item[..., 2] = xx * 2, yy * 2, 255 - xx      # a smooth gradient: many colours
+        item[..., 3] = np.where(disc, 255, 0)
+        out = oca.flat_style(item, outline)
+        self.assertEqual(set(np.unique(out[..., 3])), {0, 255})
+        inside = {tuple(c) for c in out[disc][:, :3]}
+        self.assertLessEqual(len(inside), oca.FLAT_COLOURS)
+        ring = (out[..., 3] == 255) & ~disc
+        self.assertTrue(ring.any())
+        self.assertEqual({tuple(c) for c in out[ring][:, :3]}, {outline})
+
     def test_a_category_without_a_game_texture_takes_the_community_icon(self):
         code, out, err = self.go()
         self.assertEqual(code, 0, err)

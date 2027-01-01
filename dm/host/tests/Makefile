@@ -823,7 +823,8 @@ run: checklistmac
 checklistmac: $(B)/t_checklist_mac
 	$(B)/t_checklist_mac
 $(B)/t_checklist_mac: t_checklist_mac.m ../checklist_mac.h ../checklist.h | $(B)
-	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -I.. -o $@ t_checklist_mac.m -framework Cocoa -framework QuartzCore
+	$(CLANG) -O1 -g -fobjc-arc -Wall -Werror -Wno-unused-function -I.. -o $@ t_checklist_mac.m -framework Cocoa -framework QuartzCore -framework CoreText
 .PHONY: checklistmaccapture
 checklistmaccapture: $(B)/t_checklist_mac
-	DM_CHECKLIST_CAPTURE="/Users/azaandhalla/Developer/workspace/nxnative/games/The Legend of Zelda Ocarina of Time [NUP]/0400486024DEC000-work/checklist/views" $(B)/t_checklist_mac
+	DM_CHECKLIST_CAPTURE="/Users/azaandhalla/Developer/workspace/nxnative/games/The Legend of Zelda Ocarina of Time [NUP]/0400486024DEC000-work/checklist/views" \
+	DM_CHECKLIST_ASSETS="/Users/azaandhalla/Developer/workspace/nxnative/games/The Legend of Zelda Ocarina of Time [NUP]/0400486024DEC000_build/checklist" $(B)/t_checklist_mac

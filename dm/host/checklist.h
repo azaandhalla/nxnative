@@ -3,10 +3,12 @@
 //   1. the table (ck_parse): UTF-8 TSV, `#` lines are comments, one row per entry: id, area, category, name, rule. `#scene<TAB>scene name<TAB>area` comments map the game's
 //      scene names to an area; `#category<TAB>name` comments give the sidebar's category order. Rules: `collected <u64>` (the id is in the game's collected table), `flag <name>` (a game-data boolean, stored as its MurmurHash3 x86_32 with
 //      seed 0), `atleast <name> <n>` (a game-data integer >= n), `any <rule> | <rule> ...` (any of those three) and `none <reason>` (cannot be tracked: shown without a tick,
-//      not counted). Areas keep the order of their first row, categories that of their `#category` rows, then of their first row.
-//   2. the state of every entry (ck_eval) through a reader the game side fills in (ck_reader: each call answers a value or unknown) and the counts (ck_count).
-//   3. the page model (ck_page): the selected category (or All), Hide collected, the focus (sidebar or column 1 to 3), and three columns: the entries of the area the player
-//      is in, the list of the other areas, and the entries of the area highlighted in that list; each with its cursor and scroll, and hold-to-accelerate (ck_repeat).
+//      not counted). Areas keep the order of their first row, categories that of their `#category` rows, then of their first row. `#visit<TAB>area<TAB>rule` comments give
+//      the rule that says the player has been in an area (Ocarina of Time: the game's own IsVisitLocation flags); an area without one is always listed.
+//   2. the state of every entry (ck_eval) and of every area's visit (ck_eval_visits) through a reader the game side fills in (ck_reader: each call answers a value or
+//      unknown) and the counts (ck_count).
+//   3. the page model (ck_page): three columns, each with its cursor and scroll: the regions the player has been in (and Hide collected, pinned under them), the categories
+//      of the highlighted region (All first), and the entries of the highlighted category there; and hold-to-accelerate (ck_repeat).
 //   4. the overlay toggle (ck_tab_step): while the page shows every press is the page's, while it is hidden every press is the game's.
 // Memory is the caller's to free (ck_free, ck_page_free).
 #pragma once
@@ -56,12 +58,13 @@ typedef struct {
     const char **areas; int nareas;
     const char **cats; int ncats;
     const char **scene_name, **scene_area; int nscenes;
+    ck_rule *visit; unsigned char *has_visit;   // per area: the rule of its #visit row, when it has one
     char *buf;
 } ck_table;
 
 static inline void ck_free(ck_table *t) {
     if (!t) return;
-    free(t->e); free(t->areas); free(t->cats); free(t->scene_name); free(t->scene_area); free(t->buf);
+    free(t->e); free(t->areas); free(t->cats); free(t->scene_name); free(t->scene_area); free(t->visit); free(t->has_visit); free(t->buf);
     memset(t, 0, sizeof *t);
 }
 
@@ -196,6 +199,7 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
     int line = 0;
     const char *msg = 0;
     const char **ord = 0; int nord = 0;    // the names of the #category rows
+    char **vis = 0; int nvis = 0, *visline = 0;   // the #visit rows (area, rule) and their line numbers, resolved once the areas are known
     char *p = t->buf;
     while (*p && !msg) {
         char *nl = strchr(p, '\n');
@@ -225,6 +229,17 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
                 if (!b) { msg = "out of memory"; break; }
                 t->scene_area = b;
                 t->scene_name[t->nscenes] = name; t->scene_area[t->nscenes] = tab + 1; t->nscenes++;
+            } else if (!strncmp(ln, "#visit\t", 7)) {
+                char *area = ln + 7, *tab = strchr(area, '\t');
+                if (!tab || strchr(tab + 1, '\t') || !*area || !tab[1]) { msg = "visit row needs an area and a rule"; break; }
+                *tab = 0;
+                char **v = (char **)realloc(vis, (size_t)(nvis + 1) * 2 * sizeof *v);
+                if (!v) { msg = "out of memory"; break; }
+                vis = v;
+                int *vl = (int *)realloc(visline, (size_t)(nvis + 1) * sizeof *vl);
+                if (!vl) { msg = "out of memory"; break; }
+                visline = vl;
+                vis[nvis * 2] = area; vis[nvis * 2 + 1] = tab + 1; visline[nvis] = line; nvis++;
             }
             continue;
         }
@@ -254,7 +269,22 @@ static inline int ck_parse(ck_table *t, const char *text, size_t len, char *err,
         t->n++;
     }
     if (!msg && nord) msg = ck_order_cats(t, ord, nord);
-    free((void *)ord);
+    if (!msg && t->nareas) {
+        t->visit = (ck_rule *)calloc((size_t)t->nareas, sizeof *t->visit);
+        t->has_visit = (unsigned char *)calloc((size_t)t->nareas, 1);
+        if (!t->visit || !t->has_visit) msg = "out of memory";
+    }
+    for (int i = 0; i < nvis && !msg; i++) {
+        int a = -1;
+        for (int k = 0; k < t->nareas; k++) if (!strcmp(t->areas[k], vis[i * 2])) a = k;
+        line = visline[i];
+        if (a < 0) { msg = "visit row names an area no entry has"; break; }
+        if (t->has_visit[a]) { msg = "second visit row for an area"; break; }
+        msg = ck_parse_rule(vis[i * 2 + 1], &t->visit[a]);
+        if (!msg && t->visit[a].kind == CK_R_NONE) msg = "a visit rule cannot be none";
+        t->has_visit[a] = !msg;
+    }
+    free((void *)ord); free(vis); free(visline);
     if (msg) {
         if (err && errn) snprintf(err, errn, "line %d: %s", line, msg);
         ck_free(t);
@@ -307,6 +337,11 @@ static inline void ck_eval(const ck_table *t, const ck_reader *r, signed char *s
     for (int i = 0; i < t->n; i++) state[i] = (signed char)ck_eval_rule(&t->e[i].rule, r);
 }
 
+// Fills visited[0..t->nareas): CK_DONE / CK_NOT / CK_UNKNOWN from the area's #visit rule, CK_NONE for an area without one (always listed)
+static inline void ck_eval_visits(const ck_table *t, const ck_reader *r, signed char *visited) {
+    for (int a = 0; a < t->nareas; a++) visited[a] = (signed char)(t->has_visit && t->has_visit[a] ? ck_eval_rule(&t->visit[a], r) : CK_NONE);
+}
+
 // done and total count the tracked entries; entries counts every entry, untracked ones too; untracked is set when there are entries and all of them are untracked (rule `none`)
 typedef struct { int done, total, entries, untracked; } ck_counts;
 
@@ -338,150 +373,159 @@ static inline int ck_area_from_scenes(const ck_table *t, const ck_reader *r) {
 }
 
 // ---- the page model
-// Three columns beside the sidebar: column 0 lists the entries of the area the player is in ("here"), column 1 the other areas (the region list) and column 2 the entries of
-// the area highlighted in that list. All three follow the chosen category and Hide collected. Items are entry indexes (columns 0 and 2) or area indexes (column 1).
-enum { CK_UP, CK_DOWN, CK_LEFT, CK_RIGHT, CK_ACCEPT, CK_BACK };   // the page's keys
+// Three columns: column 0 lists the regions (areas) the player has been in, with "Hide collected" pinned under them as one more row; column 1 the categories of the
+// highlighted region ("All" first, then each category with an entry there); column 2 the entries of the highlighted category in that region. Highlighting a row fills the
+// columns to its right at once. Hide collected leaves out the collected entries, and with them the categories and regions that have nothing left to show.
+// Items are area indexes (column 0), category indexes with -1 for All (column 1) and entry indexes (column 2).
+enum { CK_UP, CK_DOWN, CK_LEFT, CK_RIGHT, CK_ACCEPT, CK_BACK, CK_HIDE };   // the page's keys (CK_HIDE toggles Hide collected from any column)
 
 typedef struct {
     const ck_table *t;
     const signed char *state;   // the entries' states (ck_eval), owned by the caller; ck_page_refresh after they change
-    int cat;                    // the chosen category, -1 for All
+    const signed char *visited; // the areas' visits (ck_eval_visits), owned by the caller, or NULL to list every area
     int hide;                   // Hide collected
-    int focus;                  // 0 the sidebar, 1 + c column c (1 here, 2 the region list, 3 the highlighted region)
-    int side;                   // the sidebar's cursor: 0 All, 1..ncats a category, ncats + 1 Hide collected
-    int here;                   // the area the player is in, -1 when unknown
-    int region;                 // the area highlighted in the region list, -1 when the list is empty
-    int cur[3], scroll[3];      // per column: the cursor and the top visible item
+    int focus;                  // the column with the cursor: 0 regions, 1 categories, 2 entries
+    int here;                   // the area the player is in (listed even before the game records the visit), -1 when unknown
+    int region;                 // the highlighted region, -1 when none is listed
+    int cat;                    // the highlighted category of that region, -1 for All
+    int cur[3], scroll[3];      // per column: the cursor and the top visible item; cur[0] == n[0] is the Hide collected row
     int vis;                    // items visible in a column (the front end's, at least 2)
     int *col[3]; int n[3];      // the columns' items
 } ck_page;
 
 static inline int ck_page_nrows(const ck_page *p, int col) { return p->n[col]; }
 static inline int ck_page_item(const ck_page *p, int col, int i) { return p->col[col][i]; }
+static inline int ck_page_on_hide(const ck_page *p) { return p->focus == 0 && p->cur[0] == p->n[0]; }
 
 // Whether a category (an index into the table's categories) holds only untracked entries: the views show its entry count instead of "done / total"
 static inline int ck_page_cat_untracked(const ck_page *p, int cat) { return ck_count(p->t, p->state, cat, -1).untracked; }
 
-// The counts shown for an area: within the chosen category (Hide collected does not change them)
-static inline ck_counts ck_page_heading_counts(const ck_page *p, int area) { return ck_count(p->t, p->state, p->cat, area); }
+// The counts of an area (-1 all), within a category (-1 all); Hide collected does not change them
+static inline ck_counts ck_page_counts(const ck_page *p, int area, int cat) { return ck_count(p->t, p->state, cat, area); }
 
-static inline int ck_page_shows(const ck_page *p, int i) {
-    const ck_entry *e = &p->t->e[i];
-    return (p->cat < 0 || e->cat == p->cat) && !(p->hide && p->state[i] == CK_DONE);
+// Whether the player has been in an area, as far as the page is concerned: listed
+static inline int ck_page_visited(const ck_page *p, int area) {
+    return area == p->here || !p->visited || p->visited[area] != CK_NOT;   // an unreadable visit lists the area rather than hiding it
 }
-static inline int ck_page_area_entries(const ck_page *p, int area, int *out) {   // out may be NULL; returns the count
+
+static inline int ck_page_shows(const ck_page *p, int i) { return !(p->hide && p->state[i] == CK_DONE); }
+// How many entries of an area (and category, -1 all) the page shows; out (may be NULL) gets their indexes
+static inline int ck_page_entries(const ck_page *p, int area, int cat, int *out) {
     int n = 0;
     if (area < 0) return 0;
-    for (int i = 0; i < p->t->n; i++) if (p->t->e[i].area == area && ck_page_shows(p, i)) { if (out) out[n] = i; n++; }
+    for (int i = 0; i < p->t->n; i++) {
+        const ck_entry *e = &p->t->e[i];
+        if (e->area == area && (cat < 0 || e->cat == cat) && ck_page_shows(p, i)) { if (out) out[n] = i; n++; }
+    }
     return n;
 }
 
 static inline void ck_page_fit(ck_page *p, int c) {
-    int n = p->n[c], vis = p->vis < 2 ? 2 : p->vis;
-    if (p->cur[c] >= n) p->cur[c] = n - 1;
+    int n = p->n[c], vis = p->vis < 2 ? 2 : p->vis, last = c == 0 ? n : n - 1;   // column 0's last row is Hide collected, drawn pinned below the list
+    if (p->cur[c] > last) p->cur[c] = last;
     if (p->cur[c] < 0) p->cur[c] = 0;
-    if (p->scroll[c] > p->cur[c]) p->scroll[c] = p->cur[c];
-    if (p->cur[c] >= p->scroll[c] + vis) p->scroll[c] = p->cur[c] - vis + 1;
+    int at = p->cur[c] < n ? p->cur[c] : n - 1;
+    if (p->scroll[c] > at) p->scroll[c] = at;
+    if (at >= p->scroll[c] + vis) p->scroll[c] = at - vis + 1;
     if (p->scroll[c] > n - vis) p->scroll[c] = n - vis;
     if (p->scroll[c] < 0) p->scroll[c] = 0;
 }
 
-// Column 2 from the highlighted region; a new region starts at its top
-static inline void ck_page_fill_region(ck_page *p) {
-    p->n[2] = ck_page_area_entries(p, p->region, p->col[2]);
+// Column 2 from the highlighted region and category
+static inline void ck_page_fill_entries(ck_page *p) {
+    p->n[2] = p->n[1] ? ck_page_entries(p, p->region, p->cat, p->col[2]) : 0;
     ck_page_fit(p, 2);
 }
 
-// Rebuilds the three columns (after the states, the category, Hide collected or here changed). The highlighted region stays when it is still listed
+// Column 1 from the highlighted region: the highlighted category stays when the region has it, else All
+static inline void ck_page_fill_cats(ck_page *p) {
+    p->n[1] = 0;
+    if (p->region >= 0 && ck_page_entries(p, p->region, -1, NULL)) {
+        p->col[1][p->n[1]++] = -1;
+        for (int c = 0; c < p->t->ncats; c++) if (ck_page_entries(p, p->region, c, NULL)) p->col[1][p->n[1]++] = c;
+    }
+    int at = 0;
+    for (int i = 0; i < p->n[1]; i++) if (p->col[1][i] == p->cat) at = i;
+    int old = p->cat;
+    p->cur[1] = at; ck_page_fit(p, 1);
+    p->cat = p->n[1] ? p->col[1][p->cur[1]] : -1;
+    if (p->cat != old) p->cur[2] = p->scroll[2] = 0;
+    ck_page_fill_entries(p);
+}
+
+// Rebuilds the columns (after the states, the visits, Hide collected or here changed). The highlighted region and category stay while they are listed
 static inline void ck_page_refresh(ck_page *p) {
     for (int c = 0; c < 3; c++) {
-        int need = c == 1 ? p->t->nareas + 1 : p->t->n + 1;
+        int need = c == 0 ? p->t->nareas + 1 : c == 1 ? p->t->ncats + 2 : p->t->n + 1;
         if (!p->col[c]) p->col[c] = (int *)malloc((size_t)need * sizeof(int));
         if (!p->col[c]) { p->n[0] = p->n[1] = p->n[2] = 0; return; }
     }
     if (p->here >= p->t->nareas) p->here = -1;
-    p->n[0] = ck_page_area_entries(p, p->here, p->col[0]);
-    p->n[1] = 0;
-    for (int a = 0; a < p->t->nareas; a++) if (a != p->here && ck_page_area_entries(p, a, NULL)) p->col[1][p->n[1]++] = a;
-    int at = -1;
-    for (int i = 0; i < p->n[1]; i++) if (p->col[1][i] == p->region) at = i;
-    int old = p->region;
-    if (at >= 0) p->cur[1] = at;
-    ck_page_fit(p, 0); ck_page_fit(p, 1);
-    p->region = p->n[1] ? p->col[1][p->cur[1]] : -1;
-    if (p->region != old) p->cur[2] = p->scroll[2] = 0;
-    ck_page_fill_region(p);
-    if (p->focus && !p->n[p->focus - 1]) p->focus = 0;
+    int on_hide = p->n[0] && p->cur[0] == p->n[0];
+    p->n[0] = 0;
+    for (int a = 0; a < p->t->nareas; a++) if (ck_page_visited(p, a) && ck_page_entries(p, a, -1, NULL)) p->col[0][p->n[0]++] = a;
+    if (on_hide) p->cur[0] = p->n[0];
+    else for (int i = 0; i < p->n[0]; i++) if (p->col[0][i] == p->region) p->cur[0] = i;
+    ck_page_fit(p, 0);
+    int old = p->region, at = p->cur[0] < p->n[0] ? p->cur[0] : p->n[0] - 1;
+    if (!on_hide || old < 0 || !ck_page_entries(p, old, -1, NULL) || !ck_page_visited(p, old)) p->region = at >= 0 ? p->col[0][at] : -1;
+    if (p->region != old) { p->cur[1] = p->scroll[1] = p->cur[2] = p->scroll[2] = 0; if (old >= 0) p->focus = 0; }   // the region under the cursor went
+    ck_page_fill_cats(p);
+    if (p->focus && !p->n[p->focus]) p->focus = p->n[1] && p->focus == 2 ? 1 : 0;
 }
 
-// The focus a page opens on: here when it has entries, else the region list, else the sidebar
-static inline int ck_page_first_focus(const ck_page *p) { return p->n[0] ? 1 : p->n[1] ? 2 : 0; }
-
-// here: the area the player is in (ck_area_from_scenes), -1 when unknown. region: the area to highlight in the list, -1 for its first
-static inline void ck_page_init(ck_page *p, const ck_table *t, const signed char *state, int here, int region, int vis) {
+// here: the area the player is in (ck_area_from_scenes), -1 when unknown. region, cat: the region and category to highlight (the last opening's), -1 for here (or the
+// first region) and All. The page opens in the region column
+static inline void ck_page_init(ck_page *p, const ck_table *t, const signed char *state, const signed char *visited, int here, int region, int cat, int vis) {
     memset(p, 0, sizeof *p);
-    p->t = t; p->state = state; p->cat = -1; p->vis = vis; p->here = here; p->region = region;
+    p->t = t; p->state = state; p->visited = visited; p->vis = vis; p->here = here < t->nareas ? here : -1;
+    p->region = p->here >= 0 ? p->here : region; p->cat = cat;
     ck_page_refresh(p);
-    p->focus = ck_page_first_focus(p);
 }
 
-// The player moved to another area while the page shows
+// The player moved to another area while the page shows: it is listed from now on
 static inline void ck_page_set_here(ck_page *p, int here) {
     if (here == p->here) return;
-    p->here = here; p->cur[0] = p->scroll[0] = 0;
+    p->here = here;
     ck_page_refresh(p);
 }
 
 static inline void ck_page_free(ck_page *p) { for (int c = 0; c < 3; c++) free(p->col[c]); memset(p, 0, sizeof *p); }
 
-// The entry under the cursor (columns 0 and 2), -1 otherwise
-static inline int ck_page_selected(const ck_page *p) {
-    if (p->focus != 1 && p->focus != 3) return -1;
-    int c = p->focus - 1;
-    return p->n[c] ? p->col[c][p->cur[c]] : -1;
-}
+// The entry under the cursor (column 2), -1 otherwise
+static inline int ck_page_selected(const ck_page *p) { return p->focus == 2 && p->n[2] ? p->col[2][p->cur[2]] : -1; }
 
-// Moves the region list's cursor to item i (a click, the wheel, Up and Down)
-static inline void ck_page_pick_region(ck_page *p, int i) {
-    if (!p->n[1]) return;
-    p->cur[1] = i; ck_page_fit(p, 1);
-    int a = p->col[1][p->cur[1]];
-    if (a != p->region) { p->region = a; p->cur[2] = p->scroll[2] = 0; ck_page_fill_region(p); }
-}
-
-// One key. Returns 0 when the page does not use it: B (CK_BACK) anywhere but the highlighted region's column, which the front end takes as "close"
-static inline int ck_page_nav(ck_page *p, int key) {
-    int nside = p->t->ncats + 2;
-    if (key == CK_BACK) { if (p->focus == 3) { p->focus = 2; return 1; } return 0; }
-    if (!p->focus) {
-        switch (key) {
-        case CK_UP: if (p->side > 0) p->side--; break;
-        case CK_DOWN: if (p->side < nside - 1) p->side++; break;
-        case CK_RIGHT: p->focus = ck_page_first_focus(p); break;
-        case CK_ACCEPT:
-            if (p->side == nside - 1) p->hide = !p->hide;
-            else { p->cat = p->side - 1; p->cur[0] = p->scroll[0] = p->cur[2] = p->scroll[2] = 0; }
-            ck_page_refresh(p);
-            break;
-        }
-        return 1;
+// Moves column c's cursor to item i (a click, the wheel, Up and Down) and fills the columns to its right; in column 0, i == n[0] is Hide collected (the highlighted region stays)
+static inline void ck_page_pick(ck_page *p, int c, int i) {
+    if (i < 0 || (c == 0 ? i > p->n[0] : i >= p->n[c])) return;
+    p->cur[c] = i; ck_page_fit(p, c);
+    if (c == 0 && p->cur[0] < p->n[0]) {
+        int a = p->col[0][p->cur[0]];
+        if (a != p->region) { p->region = a; p->cur[1] = p->scroll[1] = p->cur[2] = p->scroll[2] = 0; ck_page_fill_cats(p); }
+    } else if (c == 1) {
+        int k = p->col[1][p->cur[1]];
+        if (k != p->cat) { p->cat = k; p->cur[2] = p->scroll[2] = 0; ck_page_fill_entries(p); }
     }
-    int c = p->focus - 1;
+}
+
+// One key. Returns 0 when the page does not use it: B (CK_BACK) in the region column, which the front end takes as "close"
+static inline int ck_page_nav(ck_page *p, int key) {
+    int c = p->focus;
     switch (key) {
+    case CK_HIDE: p->hide = !p->hide; ck_page_refresh(p); return 1;
+    case CK_BACK: if (!c) return 0; p->focus = c - 1; return 1;
+    case CK_LEFT: if (c) p->focus = c - 1; return 1;
     case CK_UP: case CK_DOWN: {
-        int to = p->cur[c] + (key == CK_UP ? -1 : 1);
-        if (to < 0 || to >= p->n[c]) break;
-        if (c == 1) ck_page_pick_region(p, to); else { p->cur[c] = to; ck_page_fit(p, c); }
-        break; }
-    case CK_LEFT: {
-        int to = 0;
-        for (int k = c - 1; k >= 0; k--) if (p->n[k]) { to = k + 1; break; }
-        p->focus = to;
-        break; }
-    case CK_RIGHT: case CK_ACCEPT:
-        if (key == CK_ACCEPT && c != 1) break;
-        for (int k = c + 1; k < 3; k++) if (p->n[k]) { p->focus = k + 1; break; }
-        break;
+        int to = p->cur[c] + (key == CK_UP ? -1 : 1), last = c == 0 ? p->n[0] : p->n[c] - 1;
+        if (to >= 0 && to <= last) ck_page_pick(p, c, to);
+        return 1; }
+    case CK_ACCEPT:
+        if (ck_page_on_hide(p)) { p->hide = !p->hide; ck_page_refresh(p); return 1; }
+        // fall through
+    case CK_RIGHT:
+        if (ck_page_on_hide(p)) return 1;
+        if (c < 2 && p->n[c + 1]) p->focus = c + 1;
+        return 1;
     }
     return 1;
 }

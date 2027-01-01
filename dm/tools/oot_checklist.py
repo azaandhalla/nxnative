@@ -22,7 +22,8 @@ Inputs (nothing of them is stored in the repository except what this tool derive
 Beside the table it writes `checklist_icons/` (the community icons of the categories the table has, from Hero's Chronicle at the pinned commit, and
 `checklist_icons.tsv` with each file's SHA-256): the pack-time tool oot_checklist_assets.py uses them where the game has no picture.
 
-Output: one TSV (the grammar of dm/host/checklist.h ck_parse: id, area, category, name, rule, plus `#scene` rows) and a notices file with both
+Output: one TSV (the grammar of dm/host/checklist.h ck_parse: id, area, category, name, rule, plus `#scene` rows and `#visit` rows: the rule that says the player
+has been in an area, from GameDataList's IsVisitLocation struct) and a notices file with both
 licences.  Rows are sorted by area (the order of the scene table), then category (Zelda Notes' menu order), then name; as that scrambles the order of
 first appearance, `#category<TAB>name` header rows give the sidebar's category order (Zelda Notes' menu order; ck_parse honours them).  Fails closed, writing nothing: another commit or file hash, a missing input, an
 entry without a rule that is not on the exception list (Build.exceptions, each with its reason), a stale rule, a chest that is not in its map,
@@ -49,6 +50,8 @@ import oot_checklist_assets as ca    # noqa: E402
 PACK = 'Pack/ZsDic.pack.zs'
 GDL = 'GameData/GameDataList.Product.110.byml.zs'
 CHEST_STRUCT = 0xce0c4dfe       # GameDataList's treasure-box struct: MurmurHash3 of a chest placement's decimal id -> the Bool hash of its "opened" flag
+VISIT_STRUCT = 0x59eb9ab3       # GameDataList's struct `IsVisitLocation`: MurmurHash3 of a location name (Work/Location/<name>) -> the Bool `IsVisitLocation.<name>`, set once the player has been there
+VISIT_FLAG = 'IsVisitLocation.'
 NIGHTLY = 'origin/nightly'
 # the two dungeons Zelda Notes lacks chests and silver rupees of: scene (Banc folder) -> the area their entries get (as Zelda Notes' chests there)
 EXTRA_SCENES = {'GerudoTrainingGround': "Gerudo's Fortress", 'InsideGanonCastle': "Ganon's Castle"}
@@ -94,6 +97,7 @@ class Build:
     map_scenes: tuple[str, ...] = ()    # the scenes (Banc folders) whose Static and Dynamic files give the rules of heart pieces, Big Poes, bean spots and Fairy Thoughts
     exceptions: dict[str, str] = field(default_factory=dict)      # Zelda Notes marker id -> why it cannot be ticked (shown without a tick, not counted)
     community_icons: dict[str, str] = field(default_factory=dict)  # category -> a PNG of Hero's Chronicle at its pinned commit, the category's icon where the game has none
+    visit_extra: dict[str, tuple[str, ...]] = field(default_factory=dict)  # area -> game locations that also mark it visited, where none of its Zelda Notes scene names is a location
 
 
 MAP_PINS = {      # scene -> SHA-256 of its Static and of its Dynamic Banc file as stored (the scenes that hold the entries of MAP_CATEGORIES, with their Adult / Child twins)
@@ -212,8 +216,10 @@ BUILD = Build(
     map_scenes=tuple(MAP_PINS),
     exceptions={},
     # the game has no picture for these (oot_checklist_assets.py has its own for the others); Zelda Notes' SVGs of the same things are not used: nothing here rasterizes them
-    # (Hero's Chronicle's poe.png and scrub.png are on its stable branch only, not at the pinned nightly commit)
     community_icons={'Silver Rupees': 'icons/silver.png', 'Fairy Thoughts': 'icons/panel/fairy-thought.png'},
+    # the grove is the far end of the meadow: the game has no location of its own for it (GameDataList's IsVisitLocation struct has 36 members, no grove);
+    # Zelda Notes spells Jabu-Jabu's scene names otherwise than the game's location
+    visit_extra={'Sacred Grove': ('SacredForestMeadow',), "Inside Jabu-Jabu's Belly": ('InsideJabuJabuBelly',)},
 )
 
 
@@ -364,8 +370,19 @@ class GameData:
             structs = [x for x in data['Struct'] if x['Hash'] == CHEST_STRUCT]
             if len(structs) != 1: raise ToolError(f'GameDataList has {len(structs)} structs with hash 0x{CHEST_STRUCT:08x} (the treasure boxes), not one')
             self.chests = {m['Hash']: m['Value'] for m in structs[0]['DefaultValue']}
+            visits = [x for x in data['Struct'] if x['Hash'] == VISIT_STRUCT]
+            if len(visits) != 1: raise ToolError(f'GameDataList has {len(visits)} structs with hash 0x{VISIT_STRUCT:08x} (IsVisitLocation), not one')
+            self.visits = {m['Hash']: m['Value'] for m in visits[0]['DefaultValue']}
         except (KeyError, TypeError) as e:
             raise ToolError(f'GameDataList has not the layout the tool reads: {e!r}') from e
+
+    def visit_flag(self, location: str) -> str | None:
+        """`IsVisitLocation.<location>` when the game has that location and its flag is a Bool, else None."""
+        v = self.visits.get(mm3(location))
+        if v is None: return None
+        name = VISIT_FLAG + location
+        if v != mm3(name) or v not in self.bools: raise ToolError(f'GameDataList: the visit flag of location {location} is 0x{v:08x}, not the Bool {name}')
+        return name
 
     def chest_flag(self, placement: int, what: str) -> str | None:
         """The rule of a chest: `flag 0x<hash>`, or None when the placement is not in the struct."""
@@ -392,6 +409,27 @@ class GameData:
 
 
 # ---- the RomFS ----------------------------------------------------------------------------------------
+
+def visit_rules(entries, scenes: list[tuple[str, str]], build: Build, gd: GameData) -> tuple[list[tuple[str, str]], list[str]]:
+    """The `#visit` rows: each area with the rule that says the player has been there (any of the IsVisitLocation flags of its game locations: those of its
+    Zelda Notes scene names that are locations, the dungeons of EXTRA_SCENES, Build.visit_extra), in the order of first appearance; and the areas with none."""
+    areas = list(dict.fromkeys(e.area for e in entries))
+    locs: dict[str, list[str]] = {a: [] for a in areas}
+    for s, ar in scenes:
+        if ar in locs and gd.visit_flag(s) and s not in locs[ar]: locs[ar].append(s)
+    for s, ar in list(EXTRA_SCENES.items()) + [(l, a) for a, ls in build.visit_extra.items() for l in ls]:
+        if ar not in locs: continue
+        if not gd.visit_flag(s): raise ToolError(f'{s} (visit location of {ar}) is not a member of GameDataList\'s IsVisitLocation struct')
+        if s not in locs[ar]: locs[ar].append(s)
+    rows = []
+    for a in areas:
+        ls = locs[a]
+        if not ls: continue
+        if len(ls) > 8: raise ToolError(f'{a}: {len(ls)} visit locations, more than an `any` rule holds (8)')
+        flags = [f'flag {gd.visit_flag(l)}' for l in ls]
+        rows.append((a, flags[0] if len(flags) == 1 else 'any ' + ' | '.join(flags)))
+    return rows, [a for a in areas if not locs[a]]
+
 
 def read_romfs(root: of.RomFS, build: Build) -> dict[str, bytes]:
     files, bad = {}, []
@@ -664,7 +702,9 @@ def build_table(a, build: Build) -> Result:
         '# Columns: id, area, category, name, rule (grammar: dm/host/checklist.h). Sorted by area (scene order), category (Zelda Notes menu order), name.',
     ]
     present = {e.cat for e in entries}
-    body = [f'#category\t{c}' for c in sorted(present, key=lambda c: order[c])] + [f'#scene\t{s}\t{ar}' for s, ar in scenes] + ['\t'.join((e.id, e.area, e.cat, e.name, e.rule)) for e in entries]
+    visit_rows, unvisited = visit_rules(entries, scenes, build, gd)
+    body = ([f'#category\t{c}' for c in sorted(present, key=lambda c: order[c])] + [f'#scene\t{s}\t{ar}' for s, ar in scenes]
+            + [f'#visit\t{ar}\t{rule}' for ar, rule in visit_rows] + ['\t'.join((e.id, e.area, e.cat, e.name, e.rule)) for e in entries])
     text = '\n'.join(head + body) + '\n'
     notices = ('Notices for dm/games/0400486024DEC000/checklist.tsv.\n\nThe table is derived from the data of two MIT licensed projects:\n\n'
                f'1. Zelda Notes (https://github.com/Diefrttt/zelda-notes), commit {zn}\n\n{licenses[0].rstrip()}\n\n'
@@ -696,6 +736,7 @@ def build_table(a, build: Build) -> Result:
         if e.cat in UNTRACKED: kinds[e.cat] = kinds.get(e.cat, 0) + 1
     rep.append(f'untracked {len(untracked)} ({", ".join(f"{n} {c}" for c, n in sorted(kinds.items(), key=lambda x: order[x[0]]))})')
     rep += [f'untracked {what}: {why}' for what, why in untracked]
+    rep.append(f'visit rows {len(visit_rows)}' + (f' (always listed, no game location: {", ".join(unvisited)})' if unvisited else ''))
     rep.append(f'exceptions {len(build.exceptions)}')
     for k, why in sorted(build.exceptions.items()): rep.append(f'exception zn:{k} {by_marker[k]["name"]}: {why}')
     for c in sorted(cats, key=lambda c: order[c]):

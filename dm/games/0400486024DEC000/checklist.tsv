@@ -73,6 +73,38 @@
 #scene	BottomOfTheWell	Bottom of the Well
 #scene	ShadowTemple	Shadow Temple
 #scene	SpiritTemple	Spirit Temple
+#visit	Death Mountain Crater	flag IsVisitLocation.DeathMountainCrater
+#visit	Death Mountain Trail	flag IsVisitLocation.DeathMountainTrail
+#visit	Desert Colossus	flag IsVisitLocation.DesertColossus
+#visit	Ganon's Castle	any flag IsVisitLocation.GanonCastle | flag IsVisitLocation.InsideGanonCastle
+#visit	Gerudo's Fortress	any flag IsVisitLocation.GerudoFortress | flag IsVisitLocation.GerudoTrainingGround
+#visit	Gerudo Valley	flag IsVisitLocation.GerudoValley
+#visit	Goron City	flag IsVisitLocation.GoronCity
+#visit	Graveyard	flag IsVisitLocation.Graveyard
+#visit	Haunted Wasteland	flag IsVisitLocation.HountedWasteland
+#visit	Hyrule Castle	flag IsVisitLocation.HyruleCastle
+#visit	Hyrule Field	flag IsVisitLocation.HyruleField
+#visit	Kakariko Village	flag IsVisitLocation.KakarikoVillage
+#visit	Kokiri Forest	flag IsVisitLocation.KokiriForest
+#visit	Lake Hylia	flag IsVisitLocation.LakeHylia
+#visit	Lon Lon Ranch	flag IsVisitLocation.LonLonRanch
+#visit	Lost Woods	flag IsVisitLocation.LostWood
+#visit	Market	any flag IsVisitLocation.Market | flag IsVisitLocation.TimeTemple
+#visit	Sacred Forest Meadow	flag IsVisitLocation.SacredForestMeadow
+#visit	Sacred Grove	flag IsVisitLocation.SacredForestMeadow
+#visit	Zora's Domain	flag IsVisitLocation.ZoraDomain
+#visit	Zora's Fountain	flag IsVisitLocation.ZoraFountain
+#visit	Zora's River	flag IsVisitLocation.ZoraRiver
+#visit	Inside the Deku Tree	flag IsVisitLocation.InsideTheDekuTree
+#visit	Dodongo's Cavern	flag IsVisitLocation.DodongoCavern
+#visit	Inside Jabu-Jabu's Belly	flag IsVisitLocation.InsideJabuJabuBelly
+#visit	Forest Temple	flag IsVisitLocation.ForestTemple
+#visit	Fire Temple	flag IsVisitLocation.FireTemple
+#visit	Ice Cavern	flag IsVisitLocation.IceCavern
+#visit	Water Temple	flag IsVisitLocation.WaterTemple
+#visit	Bottom of the Well	flag IsVisitLocation.BottomOfTheWell
+#visit	Shadow Temple	flag IsVisitLocation.ShadowTemple
+#visit	Spirit Temple	flag IsVisitLocation.SpiritTemple
 zn:64100021	Death Mountain Crater	Heart Pieces	Piece of Heart - Business Scrub	flag DeathMountain_Enemy_Scrub_Business_HeartPiece_01
 zn:64100019	Death Mountain Crater	Heart Pieces	Piece of Heart - Cliff	collected 10331043360028932045
 zn:64100020	Death Mountain Crater	Heart Pieces	Piece of Heart - Volcano	collected 744856631664786545
